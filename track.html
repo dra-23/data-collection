@@ -982,7 +982,7 @@ function segHTML(day, slot, c){
   // underneath stay visible (dimmed) because un-marking brings them back.
   const v = day.marks[slot]?.v?.[c.id] || '';
   const b = (val, label, cls, long) => `<button type="button" class="mk ${cls}${v === val ? ' on' : ''}"${val === 'Y' ? ` id="${esc(cellId(slot, c.id))}"` : ''} data-action="mark" data-slot="${slot}" data-col="${esc(c.id)}" data-val="${val}" aria-pressed="${v === val}" aria-label="${esc(colName(c))}, ${IT.slotLabel(slot, day.interval)}: ${long}">${label}</button>`;
-  return `<span class="col-lbl">${esc(colName(c))}</span><span class="seg" role="group">${b('Y', 'Y', c.yes === 'success' ? 'success' : 'concern', 'Yes')}${b('N', 'N', '', 'No')}${b('NA', 'N/A', 'na', 'Not applicable')}</span>`;
+  return `<span class="col-lbl">${esc(colName(c))}</span><span class="seg" role="group">${b('Y', 'Y', c.yes === 'success' ? 'success' : 'concern', 'Yes')}${b('N', 'N', '', 'No')}</span>`;
 }
 function nowSlot(day){
   if(day.date !== localDateStr()) return null;
@@ -1037,7 +1037,7 @@ function sheetHTML(){
           <tbody id="trk-rows">${slots.map(k => rowHTML(day, k, cols, now)).join('')}</tbody>
           <tfoot><tr class="trk-foot"><td colspan="3">Interval fraction</td>${cols.map(c => `<td data-foot="${esc(c.id)}">${footCellHTML(day, c)}</td>`).join('')}</tr></tfoot>
         </table></div>
-        <div class="trk-hint">Mark Y if it happened at any point in the interval. The fraction is Y over the intervals marked Y or N, so N/A and blanks are left out.<span class="trk-keys"> Entering a paper sheet? Click a Y, then use the Y, N and A keys; arrow keys move around.</span></div>
+        <div class="trk-hint">Mark Y if it happened at any point in the interval. The fraction is Y over the intervals marked Y or N, so N/A and blank cells don't count either way.<span class="trk-keys"> Entering a paper sheet? Click a Y, then use the Y and N keys; arrow keys move around and can skip a cell.</span></div>
         ${activityOptions()}
       </div>
       <div class="trk-side">
@@ -1099,14 +1099,14 @@ setInterval(() => {
   if(nowSlot(currentDay()) !== _nowShown) renderPane();
 }, 20000);
 
-// Keyboard entry: Y / N / A set the focused cell and move on; arrows move.
+// Keyboard entry: Y / N set the focused cell and move on; arrows move.
 function sheetKeydown(e){
   const b = e.target.closest?.('button.mk[data-action="mark"]');
   if(!b || e.ctrlKey || e.metaKey || e.altKey) return;
   const cells = () => [...document.querySelectorAll('#trk-rows [data-cell]')];
   const i = cells().indexOf(b.closest('[data-cell]')), perRow = document.querySelectorAll('#trk-rows tr:first-child [data-cell]').length;
   const focusCell = n => cells()[n]?.querySelector('button').focus();
-  const val = { y: 'Y', n: 'N', a: 'NA' }[e.key.toLowerCase()];
+  const val = { y: 'Y', n: 'N' }[e.key.toLowerCase()];
   if(val){
     e.preventDefault();
     const { slot, col } = b.dataset;

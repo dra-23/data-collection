@@ -16,15 +16,15 @@ test('the paper form\'s school day is 26 intervals, 7:45 to 2:14', () => {
   assert.equal(IT.slotLabel(k[25]), '2:00–2:14');
 });
 
-test('fraction is Yes over intervals minus N/A, per column', () => {
+test('fraction is Yes over marked intervals; N/A rows and blanks don\'t count', () => {
   const d = day('2026-12-01', {
     '08:00': { na: true, v: { [A]: 'Y' } }, // row N/A wins over an earlier mark
-    '08:15': m('Math', 'Y', 'NA'),
+    '08:15': m('Math', 'Y', 'NA'), // a cell N/A from before they were removed reads as blank
     '08:30': m('Math', 'N', 'Y'),
     '08:45': m('Math', 'Y'),
   });
   assert.deepEqual(IT.tally(d, A), { y: 2, n: 1, na: 1, blank: 0, scored: 3, pct: (2 / 3) * 100 });
-  assert.deepEqual(IT.tally(d, B), { y: 1, n: 0, na: 2, blank: 1, scored: 1, pct: 100 });
+  assert.deepEqual(IT.tally(d, B), { y: 1, n: 0, na: 1, blank: 2, scored: 1, pct: 100 });
 });
 
 test('marks outside the sheet\'s hours are still shown and counted', () => {
@@ -74,6 +74,13 @@ test('summaries pool intervals and skip days with nothing scored', () => {
   assert.deepEqual(IT.summarize(DAYS, A), { y: 3, scored: 8, days: 3, pct: 37.5 });
   assert.deepEqual(IT.summarize(DAYS, A, { start: '2026-12-02', end: '2026-12-07' }), { y: 1, scored: 2, days: 1, pct: 50 });
   assert.equal(IT.summarize([], A).pct, null);
+});
+
+test('filling in or leaving blank other cells never changes a fraction', () => {
+  const some = day('2026-12-01', { '08:00': m('Math', 'Y'), '08:15': m('Math', 'N') });
+  const withBlanks = day('2026-12-01', { ...some.marks, '08:30': m('Lunch'), '08:45': m('Lunch', '', 'Y') });
+  assert.deepEqual(IT.summarize([withBlanks], A), IT.summarize([some], A));
+  assert.deepEqual(IT.byActivity([withBlanks], A), IT.byActivity([some], A));
 });
 
 test('series by day, week and school-calendar period', () => {

@@ -11,7 +11,7 @@
 //   column: { id, name, definition, yes: 'concern' | 'success', archived }
 //   day:    { id, rev, date: 'YYYY-MM-DD', start: 'HH:MM', end: 'HH:MM',
 //             interval, marks, incident: true|false|null, notes }
-//   marks:  { 'HH:MM': { a: activity, na: bool, v: { [columnId]: 'Y'|'N'|'NA' } } }
+//   marks:  { 'HH:MM': { a: activity, na: bool, v: { [columnId]: 'Y'|'N' } } }
 //   op:     unsaved edits to one sheet — { cells: { 'HH:MM': { a?, na?,
 //             v?: { [columnId]: value | null } } }, f: { incident?, notes?,
 //             start?, end? } }; null clears a mark.
@@ -49,10 +49,12 @@
 
   // 'Y' | 'N' | 'NA' | '' (blank). A row marked N/A counts as N/A for every
   // column but keeps what was marked underneath, so un-marking restores it.
+  // (Single cells could briefly be marked 'NA'; those read as blank.)
   function cell(mark, colId) {
     if (!mark) return '';
     if (mark.na) return 'NA';
-    return (mark.v && mark.v[colId]) || '';
+    const v = mark.v && mark.v[colId];
+    return v === 'Y' || v === 'N' ? v : '';
   }
 
   // Counts for one column on one sheet.
