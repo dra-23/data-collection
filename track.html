@@ -210,15 +210,21 @@ button { font-family: var(--sans); }
 /* Fixed widths, so columns don't shift under a finger as the totals change. */
 .trk-scroll { overflow-x: auto; }
 .trk-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; }
-.trk-table .w-time { width: 144px; } .trk-table .w-na { width: 58px; } .trk-table .w-col { width: 140px; }
+.trk-table .w-time { width: 144px; } .trk-table .w-na { width: 58px; } .trk-table .w-col { width: 132px; }
 .trk-table th { padding: 10px 8px; text-align: left; font-size: 13px; font-weight: 700; color: var(--text-2); background: var(--surface2); border-bottom: 1px solid var(--border-mid); vertical-align: bottom; overflow-wrap: anywhere; }
 .trk-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
 .trk-table th:first-child, .trk-table td:first-child { padding-left: 20px; }
+/* Buttons sit centered under their headings; the Activity heading lines up
+   with the text inside its boxes. */
+.trk-table th:nth-child(n+3), .trk-table .c-na, .trk-table .seg-cell, .trk-table [data-foot] { text-align: center; }
+.trk-table th:nth-child(2) { padding-left: 17.5px; }
+.trk-foot .frac-sub { display: block; margin-top: 2px; }
 .trk-time { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .trk-table tr.now td { background: var(--accent-dim); }
 .trk-now { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--accent); color: var(--text); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
 .trk-act { width: 100%; min-width: 110px; padding: 6px 8px; border: 1.5px solid transparent; border-radius: 6px; background: transparent; font-family: var(--sans); font-size: 14px; color: var(--text); }
 .trk-act:hover { border-color: var(--border-mid); }
+.trk-act::-webkit-calendar-picker-indicator { display: none !important; } /* suggestions still open while typing */
 .trk-act:focus { outline: none; border-color: var(--brand); background: #fff; }
 .seg { display: inline-flex; gap: 4px; }
 .mk { min-width: 36px; height: 34px; padding: 0 8px; border: 1.5px solid var(--border-mid); border-radius: 7px; background: var(--surface); color: var(--text-2); font-size: 14px; font-weight: 600; cursor: pointer; }
@@ -366,6 +372,7 @@ button { font-family: var(--sans); }
   .col-lbl { display: inline; font-size: 14px; color: var(--text-2); }
   .mk { min-width: 48px; height: 40px; }
   .trk-act { border-color: var(--border); font-size: 16px; }
+  .trk-foot .frac-sub { display: inline; }
   .trk-keys { display: none; }
   .act-num { width: 120px; white-space: normal; }
 }
@@ -1031,7 +1038,7 @@ function sheetHTML(){
     </div></div>
     <div class="trk-grid">
       <div class="section-card">
-        <div class="trk-scroll"><table class="trk-table" style="min-width:${322 + cols.length * 140}px">
+        <div class="trk-scroll"><table class="trk-table" style="min-width:${346 + cols.length * 132}px">
           <colgroup><col class="w-time"><col><col class="w-na">${cols.map(() => '<col class="w-col">').join('')}</colgroup>
           <thead><tr><th scope="col">Time</th><th scope="col">Center / Activity</th><th scope="col">N/A</th>${cols.map(c => `<th scope="col">${esc(colName(c))}${c.archived ? '<span class="trk-arch">Removed column</span>' : ''}</th>`).join('')}</tr></thead>
           <tbody id="trk-rows">${slots.map(k => rowHTML(day, k, cols, now)).join('')}</tbody>
