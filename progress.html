@@ -17,6 +17,7 @@
 <script src="abc-analysis.js"></script>
 <script src="grading-periods.js"></script>
 <script src="progress-report.js"></script>
+<script src="interval-track.js"></script>
 <script src="tool-switcher.js" defer></script>
 <style>
 /* Tokens and base components mirror index.html / abc.html so the tools read as one app. */
@@ -202,7 +203,7 @@ button, input, select, textarea { font-family: var(--sans); }
 const SB_URL = 'https://owuqtnapskzionawmjkm.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93dXF0bmFwc2t6aW9uYXdtamttIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4OTEyNjcsImV4cCI6MjEwMjQ2NzI2N30.9CyuI3kiDHVqy6pNr1CuAKdqCzYBhzrmy7bTI1X3ACo';
 const sb = supabase.createClient(SB_URL, SB_KEY);
-const PR = window.ProgressReport, GP = window.GradingPeriods;
+const PR = window.ProgressReport, GP = window.GradingPeriods, IT = window.IntervalTrack;
 
 // ── Helpers ──
 function esc(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
@@ -246,6 +247,7 @@ const P = {
   sy: null, key: null,           // selected grading period
   reports: new Map(),            // student id → saved progress_reports row (this period)
   dataDays: new Map(),           // student id → days with goal data (this period)
+  tracked: new Set(),            // students with SPEDtrack sheets this period
   loadingPeriod: false, periodError: '',
   view: 'overview', sid: null, search: '',
 };
@@ -300,16 +302,30 @@ function pickDefaultPeriod(){
   if(best){ P.sy = best.sy; P.key = best.key; } else { P.sy = sy; P.key = null; }
 }
 
+// Reads every row of a query. Supabase returns at most 1,000 rows per
+// request, which a full caseload can pass within a quarter.
+async function fetchAll(query){
+  const rows = [];
+  for(;;){
+    const { data, error } = await query().order('id').range(rows.length, rows.length + 999);
+    if(error) return { data: rows, error };
+    rows.push(...data);
+    if(data.length < 1000) return { data: rows, error: null };
+  }
+}
+
 // Saved reports + days-with-data for every student, for the selected period.
 async function loadPeriod(){
   const seq = ++_seq, per = period();
-  P.reports = new Map(); P.dataDays = new Map(); P.periodError = '';
+  P.reports = new Map(); P.dataDays = new Map(); P.tracked = new Set(); P.periodError = '';
   if(!per){ render(); return; }
   P.loadingPeriod = true; render();
   const ids = P.students.map(s => s.id);
-  const [reps, days] = await Promise.all([
+  const [reps, days, trk] = await Promise.all([
     sb.from('progress_reports').select('*').eq('school_year', P.sy).eq('period', P.key),
-    ids.length ? sb.from('daily_points').select('student_id, date, scores, goal_scores').in('student_id', ids).gte('date', per.start).lte('date', per.end)
+    ids.length ? fetchAll(() => sb.from('daily_points').select('id, student_id, date, scores, goal_scores').in('student_id', ids).gte('date', per.start).lte('date', per.end))
+               : Promise.resolve({ data: [], error: null }),
+    ids.length ? fetchAll(() => sb.from('interval_days').select('id, student_id').in('student_id', ids).gte('date', per.start).lte('date', per.end))
                : Promise.resolve({ data: [], error: null }),
   ]);
   if(seq !== _seq) return;
@@ -320,6 +336,8 @@ async function loadPeriod(){
     render(); return;
   }
   reps.data.forEach(r => P.reports.set(r.student_id, r));
+  if(trk.error) console.error('load SPEDtrack days:', trk.error); // optional, like SPEDsight
+  else trk.data.forEach(r => P.tracked.add(r.student_id));
   for(const r of days.data){
     const sc = r.scores || {};
     if(sc._absent || sc._excluded) continue;
@@ -331,15 +349,17 @@ async function loadPeriod(){
 }
 
 // Everything one student's report needs: the school year's point-sheet
-// rows (so the previous period can be compared) and SPEDsight data.
+// rows (so the previous period can be compared), SPEDsight and SPEDtrack data.
 async function loadStudentData(sid){
   const per = period();
   const yearStart = GP.yearBounds(P.sy).start;
-  const [dp, beh, ses, ent] = await Promise.all([
+  const [dp, beh, ses, ent, tset, tday] = await Promise.all([
     sb.from('daily_points').select('date, scores, goal_scores').eq('student_id', sid).gte('date', yearStart).lte('date', per.end).order('date'),
     sb.from('abc_behaviors').select('id, name, active').eq('student_id', sid).order('name'),
     sb.from('abc_sessions').select('id, session_date').eq('student_id', sid),
     sb.from('abc_observation_entries').select('session_id, behavior_id, activity_code, activity_other, antecedent_codes, antecedent_other, consequence_codes, consequence_other').eq('student_id', sid),
+    sb.from('interval_setups').select('columns').eq('student_id', sid).maybeSingle(),
+    sb.from('interval_days').select('date, start_time, end_time, interval_minutes, marks').eq('student_id', sid).gte('date', yearStart).lte('date', per.end).order('date'),
   ]);
   if(dp.error){ console.error('load point sheets:', dp.error); throw dp.error; }
   const rows = dp.data.map(r => {
@@ -358,7 +378,13 @@ async function loadStudentData(sid){
       consequenceCodes: e.consequence_codes || [], consequenceOther: e.consequence_other || '',
     }));
   }
-  return { rows, behaviors, entries };
+  let track = { columns: [], days: [] };
+  if(tset.error || tday.error) console.error('load SPEDtrack data:', tset.error || tday.error);
+  else track = {
+    columns: tset.data?.columns || [],
+    days: tday.data.map(r => ({ date: r.date, start: r.start_time, end: r.end_time, interval: r.interval_minutes, marks: r.marks || {} })),
+  };
+  return { rows, behaviors, entries, track };
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -441,6 +467,23 @@ function buildReport(stu, data, saved, forceDraft){
       });
     }
   }
+
+  // SPEDtrack columns marked this period.
+  for(const c of data.track.columns){
+    let prev = null;
+    if(prevPer){
+      const ps = IT.summarize(data.track.days, c.id, { start: prevPer.start, end: prevPer.end });
+      if(ps.scored) prev = { label: GP.LABELS[prevKey], pct: ps.pct };
+    }
+    const out = IT.draftSummary({ column: c, days: data.track.days, start: per.start, end: per.end, periodLabel: per.label, prev });
+    if(!out) continue;
+    const id = 'track:' + c.id, sv = savedBeh.get(id);
+    r.behaviors.push({
+      behaviorId: id, name: c.name, include: sv ? sv.include !== false : true,
+      snap: { src: 'track', y: out.y, scored: out.scored, days: out.days, pct: out.pct, prev },
+      narrative: sv ? sv.narrative : out.text, generated: sv ? sv.narrative : out.text, fresh: out.text,
+    });
+  }
   return r;
 }
 
@@ -470,10 +513,10 @@ function periodOptionsHTML(){
   }).join('');
 }
 
-function statusPill(row, days){
+function statusPill(row, days, tracked){
   if(row?.status === 'final') return '<span class="pill pill-final">✓ Final</span>';
   if(row) return '<span class="pill pill-draft">Draft</span>';
-  if(!days) return '<span class="pill pill-warn">No data</span>';
+  if(!days && !tracked) return '<span class="pill pill-warn">No data</span>';
   return '<span class="pill pill-none">Not started</span>';
 }
 
@@ -520,7 +563,7 @@ function overviewHTML(){
         <span><div class="ov-name">${esc(s.name)}</div><div class="ov-sub">${esc(s.grade || '')}</div></span>
         <span class="ov-num">${esc(plural(active, 'goal'))}</span>
         <span class="ov-num">${esc(plural(days, 'day'))} of data</span>
-        <span>${statusPill(P.reports.get(s.id), days)}</span>
+        <span>${statusPill(P.reports.get(s.id), days, P.tracked.has(s.id))}</span>
       </button>`;
     }).join('')).join('');
   return controls + `<div class="card"><div class="ov-hdr"><span></span><span>Student</span><span>Goals</span><span>Data</span><span>Report</span></div>${rows}</div>`;
@@ -575,16 +618,23 @@ function goalCardHTML(it, k, locked){
   </div>`;
 }
 
+// Behaviors come from SPEDsight (observations) or SPEDtrack (intervals).
+const isTrack = b => b.snap?.src === 'track';
+const behHeading = b => `${isTrack(b) ? 'Interval data' : 'Behavior'}: ${b.name}`;
 function behaviorCardHTML(b, k, locked){
+  const stat = (v, lbl, first) => `<div><div class="stat-val"${first ? '' : ' style="color:var(--text-2);font-size:18px"'}>${esc(v)}</div><div class="stat-lbl">${esc(lbl)}</div></div>`;
+  const stats = isTrack(b)
+    ? stat(`${Math.round(b.snap.pct)}%`, 'Of intervals', true) + stat(`${b.snap.y} / ${b.snap.scored}`, 'Interval fraction') +
+      (b.snap.prev ? stat(`${Math.round(b.snap.prev.pct)}%`, b.snap.prev.label) : '') + stat(String(b.snap.days), b.snap.days === 1 ? 'Day of data' : 'Days of data')
+    : stat(String(b.snap.count ?? '-'), 'Observations', true) + stat(String(b.snap.days ?? '-'), 'Days');
   return `<div class="card">
     <div class="card-head">
       <span class="goal-num">Behavior</span>
       <span class="goal-name">${esc(b.name)}</span>
-      <span class="badge">SPEDsight</span>
+      <span class="badge">${isTrack(b) ? 'SPEDtrack' : 'SPEDsight'}</span>
       <label class="incl"><input type="checkbox" data-field="incl" data-k="${k}"${b.include ? ' checked' : ''}${locked ? ' disabled' : ''}> Include in report</label>
     </div>
-    <div class="stats"><div><div class="stat-val">${esc(String(b.snap.count ?? '-'))}</div><div class="stat-lbl">Observations</div></div>
-      <div><div class="stat-val" style="color:var(--text-2);font-size:18px">${esc(String(b.snap.days ?? '-'))}</div><div class="stat-lbl">Days</div></div></div>
+    <div class="stats">${stats}</div>
     <div class="narr-row" style="padding-top:14px">
       <label class="fl" for="bnarr-${k}">Comment</label>
       <textarea class="narr" id="bnarr-${k}" data-field="bnarr" data-k="${k}"${locked ? ' readonly' : ''}>${esc(b.narrative)}</textarea>
@@ -645,7 +695,7 @@ function reportText(){
     if(it.rating) out.push(`Progress: ${RATING_LABEL[it.rating]}`);
     out.push(it.narrative, '');
   });
-  R.behaviors.filter(b => b.include).forEach(b => { out.push(`Behavior: ${b.name}`, b.narrative, ''); });
+  R.behaviors.filter(b => b.include).forEach(b => { out.push(behHeading(b), b.narrative, ''); });
   return out.join('\n').trim() + '\n';
 }
 
@@ -665,7 +715,7 @@ function renderPrintArea(){
       ${it.rating ? `<div class="p-rating">Progress: ${esc(RATING_LABEL[it.rating])}</div>` : ''}
       <div>${esc(it.narrative)}</div>
       ${dataLine(it) ? `<div class="p-data">${esc(dataLine(it))}</div>` : ''}</div>`).join('')}
-    ${R.behaviors.filter(b => b.include).map(b => `<div class="p-goal"><h2>Behavior: ${esc(b.name)}</h2><div>${esc(b.narrative)}</div></div>`).join('')}
+    ${R.behaviors.filter(b => b.include).map(b => `<div class="p-goal"><h2>${esc(behHeading(b))}</h2><div>${esc(b.narrative)}</div></div>`).join('')}
     <div class="p-foot">Prepared ${esc(new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }))}${R.status === 'final' ? ' · Final' : ' · Draft'}</div>`;
 }
 
@@ -773,7 +823,7 @@ document.addEventListener('click', e => {
   if(!t || t.disabled) return;
   switch(t.dataset.action){
     case 'account-menu': menu.classList.toggle('open'); break;
-    case 'sign-out': if(confirmLeave()){ if(R) R.dirty = false; sb.auth.signOut(); } break;
+    case 'sign-out': if(confirmLeave() && ToolSession.confirmSignOut()){ if(R) R.dirty = false; sb.auth.signOut(); } break;
     case 'school-calendar': menu.classList.remove('open'); openSchoolCalendar(); break;
     case 'open-student': openStudent(t.dataset.sid); break;
     case 'back': backToOverview(); break;

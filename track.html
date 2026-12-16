@@ -1,0 +1,1567 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>SPEDtrack · 15-Minute Interval Tracking</title>
+<!-- Defense in depth for FERPA data: scripts only from this site and the
+     pinned CDN, and network requests only to this Supabase project, so even
+     an injection bug couldn't send data anywhere else. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src https://owuqtnapskzionawmjkm.supabase.co wss://owuqtnapskzionawmjkm.supabase.co; object-src 'none'; base-uri 'none'; form-action 'self'">
+<link rel="icon" type="image/png" href="icon.png">
+<meta name="theme-color" content="#323B87">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@20,400,0,0&display=swap" rel="stylesheet">
+<!-- Pinned (with an integrity hash) rather than the floating @2 tag, so the
+     browser refuses to run anything but this exact reviewed file. -->
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.117.2/dist/umd/supabase.js" integrity="sha384-Rj26LVGvoeRVR6+mwQmFfcR3QOBEwT+ZmuCWpuiqeTzJpCs0ER4ITAWGb4Hiy3Ok" crossorigin="anonymous"></script>
+<script src="interval-track.js"></script>
+<script src="grading-periods.js"></script>
+<script src="tool-switcher.js" defer></script>
+<style>
+/* Tokens and base components mirror index.html so the two tools read as one app. */
+:root {
+  --brand: #323B87; --brand-dark: #262c65; --brand-dim: rgba(50,59,135,0.10);
+  --accent: #F7BD00; --accent-dark: #c69700; --accent-dim: rgba(247,189,0,0.15);
+  --bg: #e9e6e1; --surface: #ffffff; --surface2: #f8f7f5; --surface3: #edeae6;
+  --border: #e8e5e1; --border-mid: #d6d2cc;
+  --text: #1c1917; --text-2: #57534e; --text-3: #5f6368;
+  --btn-tonal: #ede8e3;
+  --danger: rgb(220,38,38); --danger-bg: rgba(220,38,38,0.08); --danger-border: rgba(220,38,38,0.25);
+  --success: rgb(22,163,74); --success-bg: rgba(22,163,74,0.1);
+  --shadow-card: 0 1px 2px rgba(28,25,23,.04), 0 2px 8px rgba(28,25,23,.06);
+  --sans: 'Roboto', sans-serif;
+  --r: 10px; --r-lg: 16px;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { height: 100%; }
+body { height: 100%; font-family: var(--sans); background: var(--bg); color: var(--text); font-size: 15px; display: flex; flex-direction: column; overflow: hidden; }
+button { font-family: var(--sans); }
+::-webkit-scrollbar { width: 5px; height: 5px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--border-mid); border-radius: 99px; }
+
+/* TOP BAR */
+.topbar { height: 64px; background: var(--brand); color: #fff; display: flex; align-items: center; padding: 0 20px; flex-shrink: 0; box-shadow: 0 1px 0 rgba(0,0,0,.15); gap: 12px; }
+.topbar-brand { font-size: 24px; font-weight: 700; letter-spacing: .02em; display: flex; align-items: center; gap: 10px; min-width: 0; white-space: nowrap; }
+.topbar-brand img { width: 32px; height: 32px; border-radius: 7px; background: #fff; object-fit: contain; padding: 3px; flex-shrink: 0; }
+.topbar-right { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.topbar-account { position: relative; flex-shrink: 0; }
+.topbar-avatar-btn { width: 36px; height: 36px; border-radius: 50%; border: 2px solid rgba(255,255,255,.35); background: rgba(255,255,255,.2); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; display: flex; align-items: center; justify-content: center; }
+.topbar-account-menu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 200; min-width: 220px; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,.15); overflow: hidden; display: none; }
+.topbar-account-menu.open { display: block; }
+.topbar-account-hdr { padding: 12px 16px; border-bottom: 1px solid var(--border); }
+.topbar-account-hdr-lbl { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-3); margin-bottom: 2px; }
+.topbar-account-hdr-name { font-size: 14px; font-weight: 500; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.topbar-account-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 16px; font-size: 14px; color: var(--text-2); background: none; border: none; cursor: pointer; text-align: left; }
+.topbar-account-item:hover { background: var(--surface2); }
+.topbar-account-item.danger { color: var(--danger); }
+
+/* Sidebar toggle (same Material Symbols icon as SPEDsheet) */
+.material-symbols-outlined { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; line-height: 1; letter-spacing: normal; text-transform: none; display: inline-block; white-space: nowrap; word-wrap: normal; direction: ltr; font-feature-settings: "liga"; -webkit-font-feature-settings: "liga"; -webkit-font-smoothing: antialiased; user-select: none; }
+.topbar-hamburger { width: 36px; height: 36px; border-radius: 8px; border: none; background: transparent; color: #fff; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; margin-right: -2px; transition: background .15s; }
+.topbar-hamburger:hover { background: rgba(255,255,255,.15); }
+
+/* SHELL + SIDEBAR ROSTER — mirrors SPEDsheet's (index.html) sidebar */
+.shell { display: flex; flex: 1; overflow: hidden; }
+.sidebar { width: 308px; flex-shrink: 0; background: var(--surface); border-right: 1px solid var(--border); display: flex; flex-direction: column; overflow: hidden; transition: width .22s cubic-bezier(.4,0,.2,1), min-width .22s cubic-bezier(.4,0,.2,1); }
+.sidebar.collapsed { width: 100px; min-width: 100px; }
+.sidebar-head { height: 56px; padding: 0 14px; display: flex; align-items: center; border-bottom: 1px solid var(--border); flex-shrink: 0; transition: padding .22s; }
+.sidebar.collapsed .sidebar-head { padding: 0 6px; gap: 8px; justify-content: center; }
+.sidebar.collapsed .search-wrap { display: none; }
+.search-collapsed-btn { display: none; flex-shrink: 0; width: 32px; height: 32px; border-radius: 8px; border: 1.5px solid var(--border); background: var(--surface2); color: var(--text-2); align-items: center; justify-content: center; cursor: pointer; transition: all .12s; }
+.search-collapsed-btn:hover { background: var(--surface); border-color: var(--border-mid); color: var(--text); }
+.sidebar.collapsed .search-collapsed-btn { display: flex; }
+.sidebar.collapsed .student-item { justify-content: center; padding: 8px 6px; gap: 6px; }
+.sidebar.collapsed .stu-info { display: none; }
+.sidebar.collapsed .roster-campus,
+.sidebar.collapsed .roster-teacher-hdr { display: none; }
+.search-wrap { position: relative; width: 100%; }
+.search-wrap > svg { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); color: var(--text-3); pointer-events: none; }
+.search-input { -webkit-appearance: none; appearance: none; width: 100%; padding: 7px 26px 7px 28px; border: 1.5px solid var(--border); border-radius: 7px; font-family: var(--sans); font-size: 14px; background: var(--surface2); color: var(--text); }
+.search-input::placeholder { color: var(--text-3); }
+.search-input:focus { outline: none; border-color: var(--brand); }
+.search-clear { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; border: none; background: transparent; cursor: pointer; display: none; align-items: center; justify-content: center; color: var(--text-3); border-radius: 4px; padding: 0; }
+.search-clear:hover { background: var(--border); color: var(--text); }
+.search-input:not(:placeholder-shown) ~ .search-clear { display: flex; }
+.student-list { flex: 1; overflow-y: auto; }
+.student-item { display: flex; align-items: center; gap: 9px; padding: 12px 9px; cursor: pointer; transition: background .12s; margin-bottom: 1px; width: 100%; border: none; background: transparent; text-align: left; color: var(--text); font-size: 15px; }
+.student-item:hover { background: var(--surface2); }
+.student-item.active { background: var(--brand-dim); }
+.student-item.active .stu-name { color: var(--brand); font-weight: 600; }
+.stu-avatar { width: 34px; height: 34px; border-radius: 50%; flex-shrink: 0; background: var(--brand-dim); display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: var(--brand); }
+.stu-info { flex: 1; min-width: 0; }
+.stu-name { font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.status-chip { display: inline-flex; align-items: center; font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 999px; margin-top: 3px; white-space: nowrap; }
+.roster-empty { text-align: center; padding: 22px 14px; color: var(--text-3); font-size: 13px; }
+
+/* Teacher filter dropdown (under the search box) */
+.roster-campus { position: relative; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); flex-shrink: 0; }
+.roster-campus-btn { width: 100%; padding: 12px; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none; background: var(--surface2); color: var(--text); font-family: var(--sans); }
+.roster-campus-btn:hover { background: #f0ede9; }
+.roster-campus-btn svg { width: 13px; height: 13px; margin-left: auto; flex-shrink: 0; color: var(--text-3); transition: transform .15s; }
+.roster-campus.open .roster-campus-btn svg { transform: rotate(180deg); }
+.roster-campus-panel { position: absolute; left: 0; right: 0; top: 100%; z-index: 60; background: var(--surface); border: 1px solid var(--border); border-top: none; box-shadow: 0 8px 24px rgba(0,0,0,.14); max-height: 320px; overflow-y: auto; display: none; }
+.roster-campus.open .roster-campus-panel { display: block; }
+.roster-campus-opt { width: 100%; padding: 12px; font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 8px; cursor: pointer; border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font-family: var(--sans); text-align: left; }
+.roster-campus-opt:last-child { border-bottom: none; }
+.roster-campus-opt:hover { background: var(--surface2); }
+.roster-campus-opt.active { background: var(--brand-dim); color: var(--brand); }
+.roster-campus-count, .roster-campus-opt-count { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface2); color: var(--text-3); flex-shrink: 0; }
+.roster-campus-btn .roster-campus-count { background: var(--brand-dim); color: var(--brand); }
+.roster-campus-opt-count { margin-left: auto; }
+.roster-campus-opt.active .roster-campus-opt-count { background: var(--brand); color: #fff; }
+
+/* Teacher group headers: click to filter to that teacher, drag to reorder */
+.roster-teacher-hdr { position: sticky; top: 0; left: 0; z-index: 10; width: 100%; height: 38px; padding: 0 12px; font-size: 14px; font-weight: 700; color: var(--text-2); background: var(--surface2); display: flex; align-items: center; gap: 6px; border-bottom: 1px solid var(--border); cursor: pointer; transition: background .12s, color .12s; }
+.roster-teacher-hdr:hover { background: #f0ede9; }
+.roster-teacher-hdr.isolated { background: var(--brand-dim); color: var(--brand); }
+.roster-teacher-icon { margin-left: auto; display: flex; align-items: center; color: var(--text-3); flex-shrink: 0; }
+.roster-teacher-icon svg { width: 13px; height: 13px; }
+.roster-teacher-hdr.isolated .roster-teacher-icon { color: var(--brand); }
+.roster-hdr-count { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--brand-dim); color: var(--brand); flex-shrink: 0; }
+.roster-teacher-hdr.isolated .roster-hdr-count { background: var(--brand); color: #fff; }
+.roster-teacher-hdr.draggable-hdr { cursor: grab; }
+.roster-teacher-hdr.draggable-hdr.dragging { opacity: .4; cursor: grabbing; }
+.roster-teacher-grip { display: flex; align-items: center; color: var(--text-3); opacity: .5; flex-shrink: 0; }
+.roster-teacher-hdr.isolated .roster-teacher-grip { color: var(--brand); }
+
+/* Phone-only student picker (top-bar button + slide-in drawer) */
+.mob-stu-btn { display: none; }
+.mob-drawer-backdrop { display: none; }
+.mob-drawer { display: none; }
+
+/* PANE */
+.pane { flex: 1; min-width: 0; overflow: hidden; display: flex; flex-direction: column; }
+.pane-body { flex: 1; min-height: 0; overflow-y: auto; padding: 18px 20px 24px; display: flex; flex-direction: column; gap: 16px; }
+.pane-body > * { flex-shrink: 0; }
+.pane-empty { margin: auto; text-align: center; color: var(--text-3); max-width: 420px; }
+.pane-empty-title { font-size: 18px; font-weight: 700; color: var(--text-2); margin-bottom: 6px; }
+
+/* STUDENT HEADER */
+.stu-header { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 16px 20px; display: flex; align-items: center; gap: 14px; box-shadow: var(--shadow-card); }
+.stu-header-avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--brand-dim); display: flex; align-items: center; justify-content: center; font-size: 16px; font-weight: 700; color: var(--brand); flex-shrink: 0; }
+.stu-header-info { flex: 1; min-width: 0; }
+.stu-header-name { font-weight: 700; font-size: 20px; line-height: 1.1; }
+.stu-meta-fields { display: flex; align-items: center; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.meta-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--surface2); border: 1px solid var(--border-mid); color: var(--text-2); }
+.grade-chip { display: inline-flex; align-items: center; font-size: 13px; font-weight: 600; padding: 2px 8px; border-radius: 999px; flex-shrink: 0; }
+
+/* CARDS + FORM CONTROLS */
+.section-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); overflow: hidden; display: flex; flex-direction: column; box-shadow: var(--shadow-card); }
+.section-card.editing { border-color: var(--brand); border-width: 1.5px; }
+.sc-head { padding: 14px 20px; display: flex; align-items: center; gap: 10px; border-bottom: 1px solid var(--border); background: var(--surface2); }
+.sc-title { font-size: 15px; font-weight: 700; color: var(--text); }
+.sc-meta { font-size: 13px; color: var(--text-3); margin-left: auto; }
+.fl { display: block; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3); margin-bottom: 6px; }
+.fl-note { font-weight: 500; letter-spacing: 0; text-transform: none; color: var(--text-3); }
+.fl-req { color: var(--danger); }
+.fin, .fsel { width: 100%; padding: 8px 10px; border: 1.5px solid var(--border); border-radius: 7px; font-family: var(--sans); font-size: 14px; background: var(--surface2); color: var(--text); }
+.fsel { appearance: none; -webkit-appearance: none; padding-right: 32px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6' viewBox='0 0 10 6' fill='none'%3E%3Cpath d='M1 1L5 5L9 1' stroke='%235f6368' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 12px center; }
+.fin:focus, .fsel:focus { outline: none; border-color: var(--brand); background: #fff; }
+.mbtn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 8px 16px; border-radius: 8px; font-size: 15px; font-weight: 500; cursor: pointer; border: none; transition: all .15s; white-space: nowrap; }
+.mbtn:disabled { opacity: .55; cursor: default; }
+.mbtn-ghost { background: var(--surface2); color: var(--text-2); border: 1px solid var(--border-mid); }
+.mbtn-ghost:hover { background: var(--border); }
+.mbtn-brand { background: var(--brand); color: #fff; }
+.mbtn-brand:hover:not(:disabled) { background: var(--brand-dark); }
+.mbtn-outline { background: transparent; border: 1px solid var(--border-mid); color: var(--text-2); }
+.mbtn-outline:hover { background: var(--surface2); }
+.mbtn-danger { background: var(--danger); color: #fff; }
+.mbtn-sm { padding: 6px 12px; font-size: 14px; }
+.icon-btn { width: 30px; height: 30px; flex-shrink: 0; border-radius: 6px; border: 1px solid var(--border); background: var(--surface); color: var(--text-3); display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all .12s; }
+.icon-btn:hover { border-color: var(--border-mid); color: var(--text-2); }
+.icon-btn.danger:hover { background: #fee2e2; color: var(--danger); border-color: #fca5a5; }
+
+/* MODAL */
+.modal-bg { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 300; display: flex; align-items: center; justify-content: center; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.modal-bg.open { opacity: 1; pointer-events: all; }
+.modal { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg); padding: 24px; width: 420px; max-width: 94vw; box-shadow: 0 24px 64px rgba(0,0,0,.25); }
+.modal-title { font-size: 19px; font-weight: 600; margin-bottom: 6px; }
+.modal-sub { font-size: 14px; color: var(--text-2); }
+.modal-acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+
+.load-msg { margin: auto; color: var(--text-3); font-size: 15px; }
+
+/* OBSERVE / ANALYZE switch (student header) */
+.view-seg { display: flex; flex-shrink: 0; border: 1.5px solid var(--border-mid); border-radius: 9px; overflow: hidden; background: var(--surface2); }
+.view-btn { padding: 8px 18px; border: none; background: transparent; color: var(--text-2); font-size: 14px; font-weight: 600; cursor: pointer; transition: background .12s, color .12s; }
+.view-btn + .view-btn { border-left: 1.5px solid var(--border-mid); }
+.view-btn:hover { color: var(--brand); }
+.view-btn.on { background: var(--brand); color: #fff; }
+
+.note-link { padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border-mid); background: var(--surface2); color: var(--text-2); font-size: 13px; font-weight: 600; cursor: pointer; }
+.note-link:hover { border-color: var(--brand); color: var(--brand); }
+.note-link.on { background: var(--brand-dim); border-color: var(--brand); color: var(--brand); }
+.text-link { border: none; background: none; padding: 4px 2px; color: var(--brand); font-size: 13px; font-weight: 600; cursor: pointer; }
+.text-link:hover { text-decoration: underline; }
+
+/* SHEET */
+.trk-bar { padding: 14px 20px; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.trk-bar .fin { width: 160px; }
+.trk-day { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.trk-acts { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.save-state { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px; border: none; font-size: 13px; font-weight: 600; background: var(--surface3); color: var(--text-3); }
+.save-state.ok { background: var(--success-bg); color: var(--success); }
+.save-state.bad { background: var(--danger-bg); color: var(--danger); cursor: pointer; }
+.trk-grid { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; align-items: start; }
+.trk-side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 0; }
+/* Fixed widths, so columns don't shift under a finger as the totals change. */
+.trk-scroll { overflow-x: auto; }
+.trk-table { width: 100%; table-layout: fixed; border-collapse: separate; border-spacing: 0; font-size: 14px; }
+.trk-table .w-time { width: 144px; } .trk-table .w-na { width: 58px; } .trk-table .w-col { width: 140px; }
+.trk-table th { padding: 10px 8px; text-align: left; font-size: 13px; font-weight: 700; color: var(--text-2); background: var(--surface2); border-bottom: 1px solid var(--border-mid); vertical-align: bottom; overflow-wrap: anywhere; }
+.trk-table td { padding: 5px 8px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+.trk-table th:first-child, .trk-table td:first-child { padding-left: 20px; }
+.trk-time { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.trk-table tr.now td { background: var(--accent-dim); }
+.trk-now { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--accent); color: var(--text); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.trk-act { width: 100%; min-width: 110px; padding: 6px 8px; border: 1.5px solid transparent; border-radius: 6px; background: transparent; font-family: var(--sans); font-size: 14px; color: var(--text); }
+.trk-act:hover { border-color: var(--border-mid); }
+.trk-act:focus { outline: none; border-color: var(--brand); background: #fff; }
+.seg { display: inline-flex; gap: 4px; }
+.mk { min-width: 36px; height: 34px; padding: 0 8px; border: 1.5px solid var(--border-mid); border-radius: 7px; background: var(--surface); color: var(--text-2); font-size: 14px; font-weight: 600; cursor: pointer; }
+.mk:hover { border-color: var(--brand); color: var(--brand); }
+.mk:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.mk.na { min-width: 40px; font-size: 12px; font-weight: 500; color: var(--text-3); }
+.mk.on { background: var(--brand); border-color: var(--brand); color: #fff; }
+.mk.on.concern { background: var(--danger); border-color: var(--danger); }
+.mk.on.success { background: #15803d; border-color: #15803d; }
+.mk.on.na { background: var(--text-3); border-color: var(--text-3); color: #fff; }
+.trk-table tr.row-na .seg-cell .mk, .trk-table tr.row-na .trk-act { opacity: .35; }
+.trk-foot td { background: var(--surface2); font-weight: 700; padding-top: 12px; padding-bottom: 12px; border-bottom: none; }
+.frac { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.frac-sub { font-size: 12px; font-weight: 500; color: var(--text-3); }
+.trk-arch { font-size: 11px; font-weight: 600; color: var(--text-3); display: block; }
+.trk-hint { padding: 10px 20px; font-size: 13px; color: var(--text-3); border-top: 1px solid var(--border); }
+.side-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
+.fta { resize: vertical; line-height: 1.5; min-height: 110px; }
+.def { font-size: 13px; line-height: 1.5; color: var(--text-2); overflow-wrap: anywhere; }
+.def b { color: var(--text); }
+.col-lbl { display: none; }
+
+/* SETUP */
+.set-col { padding: 16px 20px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: minmax(0, 1fr) 190px 30px; gap: 12px; align-items: end; }
+.set-col .wide { grid-column: 1 / -1; }
+.set-col .fta { min-height: 60px; }
+.set-body { padding: 16px 20px; }
+.set-hours { display: flex; gap: 16px; flex-wrap: wrap; align-items: end; }
+.set-hours .fin { width: 140px; }
+.set-acts { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 6px 20px; margin-top: 14px; }
+.set-act { display: grid; grid-template-columns: 96px 1fr; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.set-note { font-size: 13px; line-height: 1.5; color: var(--text-3); }
+.set-ftr { padding: 14px 20px; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; background: var(--surface2); border-top: 1px solid var(--border); }
+.set-msg { margin-right: auto; font-size: 14px; font-weight: 600; }
+.msg-ok { color: var(--success); } .msg-err { color: var(--danger); }
+.set-removed { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 20px; font-size: 13px; color: var(--text-3); border-bottom: 1px solid var(--border); }
+
+/* TRENDS */
+.tr-ctl { padding: 16px 20px; display: flex; gap: 16px; align-items: end; flex-wrap: wrap; }
+.tr-ctl .fin { width: 160px; }
+.tr-chips { padding: 0 20px 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; }
+.tr-sum { padding: 12px 20px; font-size: 14px; color: var(--text-2); border-top: 1px solid var(--border); }
+.tr-stats { display: flex; gap: 24px; flex-wrap: wrap; padding: 14px 20px 4px; }
+.stat-val { font-size: 24px; font-weight: 700; line-height: 1.1; }
+.stat-lbl { font-size: 12px; color: var(--text-3); margin-top: 2px; }
+.plot { padding: 8px 20px 10px; }
+.plot svg { display: block; width: 100%; height: auto; overflow: visible; }
+.plot text { font-family: var(--sans); font-size: 12px; fill: var(--text-3); }
+.plot text.lbl { font-weight: 700; fill: var(--text); }
+.hit { fill: transparent; }
+.hit:focus { outline: none; }
+.hit:hover + .mkr, .hit:focus + .mkr { stroke: var(--text); }
+.hit:hover + .barm, .hit:focus + .barm { fill: var(--brand-dark); }
+.plot-none { padding: 22px 20px; color: var(--text-3); font-size: 14px; }
+.tr-table { padding: 0 20px 14px; }
+.tr-table summary { font-size: 13px; font-weight: 600; color: var(--brand); cursor: pointer; padding: 4px 0; width: fit-content; }
+.tr-table table, .act-table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.tr-table table { max-width: 460px; }
+.tr-table th, .act-table th { text-align: left; padding: 6px 10px 6px 0; color: var(--text-3); font-weight: 600; border-bottom: 1px solid var(--border-mid); }
+.tr-table td, .act-table td { padding: 6px 10px 6px 0; border-bottom: 1px solid var(--border); }
+.act-wrap { padding: 6px 20px 18px; }
+.act-name { width: 30%; font-weight: 600; overflow-wrap: anywhere; }
+.act-bar { height: 12px; border-radius: 0 4px 4px 0; background: var(--brand); min-width: 1px; }
+.act-num { width: 170px; white-space: nowrap; }
+.pat-title { padding: 14px 20px 0; font-size: 14px; font-weight: 700; }
+#tip { position: fixed; z-index: 400; pointer-events: none; padding: 7px 10px; border-radius: 7px; background: #1c1917; color: #fff; font-size: 13px; line-height: 1.4; white-space: pre-line; box-shadow: 0 4px 14px rgba(0,0,0,.25); max-width: 260px; }
+
+/* PRINT — laid out like the paper form, landscape. */
+#print-area { display: none; }
+@media print {
+  @page { size: letter landscape; margin: 10mm; }
+  html, body { height: auto; overflow: visible; background: #fff; display: block; }
+  .topbar, .shell, .mob-drawer, .mob-drawer-backdrop, .modal-bg, #tip { display: none !important; }
+  #print-area { display: block; color: #000; font-family: Arial, sans-serif; font-size: 10pt; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .pp { break-after: page; }
+  .pp:last-child { break-after: auto; }
+  .pp-head { display: flex; justify-content: space-between; gap: 10mm; font-size: 12.5pt; margin-bottom: 1mm; }
+  .pp-inst { font-size: 8.5pt; line-height: 1.4; margin-bottom: 3mm; }
+  .pp table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+  .pp th, .pp td { border: 1pt solid #000; padding: 1mm 1.5mm; text-align: left; vertical-align: middle; overflow-wrap: anywhere; }
+  .pp th { background: #d9d9d9; font-weight: 400; font-size: 9.5pt; vertical-align: top; }
+  .pp tbody td { height: 7.6mm; font-size: 9pt; }
+  .pp .yn { display: flex; justify-content: space-evenly; }
+  .pp .yn span { width: 6mm; height: 5.4mm; line-height: 5.1mm; text-align: center; border: 1.2pt solid transparent; border-radius: 50%; }
+  .pp .yn span.sel { border-color: #000; font-weight: 700; }
+  .pp .yn.filled span:not(.sel) { color: #999; }
+  .pp .pna { text-align: center; }
+  .pp .pna span { display: inline-block; padding: 0 1.2mm; border: 1.2pt solid transparent; border-radius: 3mm; }
+  .pp .pna span.sel { border-color: #000; font-weight: 700; }
+  .pp td.pnotes { vertical-align: top; font-size: 10pt; white-space: pre-wrap; }
+  .pp .pfrac { text-align: center; font-size: 11pt; }
+  .pp-defs { margin-top: 3mm; border: 1pt solid #000; padding: 1.5mm 2mm; font-size: 8pt; line-height: 1.4; }
+}
+
+/* Notes go under the sheet when the pane is too narrow for both (depends
+   on whether the student list is open, so it measures the pane). */
+.pane-body { container-type: inline-size; }
+@container (max-width: 1057px) {
+  .trk-grid { grid-template-columns: minmax(0, 1fr); }
+  .trk-side { position: static; }
+}
+@media (max-width: 768px) {
+  /* Same phone pattern as SPEDsheet: the sidebar hides and a "Students"
+     button in the top bar opens a slide-in drawer with the same list. */
+  .topbar { padding: 0 12px; gap: 10px; }
+  .topbar-hamburger { display: none; }
+  .tool-switch-name { display: none; }   /* logo + ▾ only, leaving room for the Students button */
+  .sidebar { display: none !important; }
+  .pane-body { padding: 12px; }
+  .mob-stu-btn { display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: 10px; background: rgba(255,255,255,.15); border: none; color: #fff; font-family: var(--sans); font-size: 16px; font-weight: 600; cursor: pointer; flex: 1; min-width: 0; -webkit-tap-highlight-color: transparent; }
+  .mob-stu-btn:active { background: rgba(255,255,255,.28); }
+  .mob-stu-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mob-stu-chevron { flex-shrink: 0; opacity: .75; }
+  .mob-drawer-backdrop { display: block; position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 500; opacity: 0; pointer-events: none; transition: opacity .26s; }
+  .mob-drawer-backdrop.open { opacity: 1; pointer-events: auto; }
+  .mob-drawer { display: flex; flex-direction: column; position: fixed; top: 0; left: 0; bottom: 0; width: min(82vw, 320px); background: var(--surface); z-index: 501; transform: translateX(-100%); transition: transform .28s cubic-bezier(.4,0,.2,1); box-shadow: 4px 0 32px rgba(0,0,0,.18); }
+  .mob-drawer.open { transform: translateX(0); }
+  .mob-drawer-head { height: 56px; padding: 0 16px; background: var(--brand); flex-shrink: 0; display: flex; align-items: center; justify-content: space-between; }
+  .mob-drawer-title { font-size: 16px; font-weight: 700; color: #fff; }
+  .mob-drawer-close { width: 34px; height: 34px; border: none; background: rgba(255,255,255,.18); border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; color: #fff; font-size: 19px; line-height: 1; }
+  .mob-drawer-search { padding: 12px 14px; flex-shrink: 0; border-bottom: 1px solid var(--border); }
+  .mob-drawer-search .search-input { width: 100%; }
+  .mob-drawer-list { flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+  .fin, .fsel { font-size: 16px; } /* keeps iOS from zooming on focus */
+  .stu-header { flex-wrap: wrap; }
+  .view-seg { width: 100%; }
+  .view-btn { flex: 1; }
+  .trk-grid { grid-template-columns: 1fr; }
+  .trk-side { position: static; }
+  .trk-acts { margin-left: 0; }
+  .trk-bar, .set-body, .set-col, .tr-ctl, .tr-chips, .tr-stats, .plot, .act-wrap { padding-left: 14px; padding-right: 14px; }
+  .set-col { grid-template-columns: 1fr 30px; }
+  .set-col > :first-child { grid-column: 1 / -1; }
+  /* Each interval becomes its own block: time, activity and N/A on the
+     first line, then one line per column. */
+  .trk-table, .trk-table tbody, .trk-table tfoot { display: block; min-width: 0 !important; }
+  .trk-table thead, .trk-table colgroup { display: none; }
+  .trk-table tr { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 6px 10px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+  .trk-table tr.now { background: var(--accent-dim); }
+  .trk-table td, .trk-table td:first-child, .trk-table tr.now td { padding: 0; border: none; background: none; width: auto; }
+  .trk-table td.c-time { order: 1; } .trk-table td.c-act { order: 2; } .trk-table td.c-na { order: 3; }
+  .trk-table td.seg-cell { order: 4; grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .trk-table tfoot td { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; }
+  .col-lbl { display: inline; font-size: 14px; color: var(--text-2); }
+  .mk { min-width: 48px; height: 40px; }
+  .trk-act { border-color: var(--border); font-size: 16px; }
+  .trk-keys { display: none; }
+  .act-num { width: 120px; white-space: normal; }
+}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <button type="button" class="topbar-hamburger" data-action="toggle-sidebar" title="Toggle sidebar" aria-label="Toggle student list">
+    <span class="material-symbols-outlined" id="topbar-hamburger-icon" style="font-size:26px;">menu_open</span>
+  </button>
+  <div class="tool-switch" data-current="spedtrack">
+    <button type="button" class="topbar-brand tool-switch-btn"><img src="icon.png" alt=""><span class="tool-switch-name">SPEDtrack</span></button>
+  </div>
+  <!-- Phones: opens the student drawer (the sidebar is hidden there) -->
+  <button type="button" class="mob-stu-btn" data-action="open-drawer">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="mob-stu-chevron"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+    <span class="mob-stu-name" id="mob-stu-name">Students</span>
+    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" class="mob-stu-chevron"><polyline points="6 9 12 15 18 9"/></svg>
+  </button>
+  <div class="topbar-right">
+    <div class="topbar-account">
+      <button type="button" class="topbar-avatar-btn" id="avatar-btn" data-action="account-menu" aria-label="Account menu"></button>
+      <div class="topbar-account-menu" id="account-menu">
+        <div class="topbar-account-hdr">
+          <div class="topbar-account-hdr-lbl">Signed in as</div>
+          <div class="topbar-account-hdr-name" id="account-name"></div>
+        </div>
+        <button type="button" class="topbar-account-item" data-action="school-calendar">School Calendar</button>
+        <button type="button" class="topbar-account-item danger" data-action="sign-out">Sign Out</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PHONE STUDENT DRAWER -->
+<div class="mob-drawer-backdrop" id="mob-drawer-backdrop" data-action="close-drawer"></div>
+<div class="mob-drawer" id="mob-drawer" role="dialog" aria-label="Students">
+  <div class="mob-drawer-head">
+    <span class="mob-drawer-title">Students <span id="mob-stu-count" style="font-size:13px;font-weight:400;opacity:.7"></span></span>
+    <button type="button" class="mob-drawer-close" data-action="close-drawer" aria-label="Close">✕</button>
+  </div>
+  <div class="mob-drawer-search">
+    <div class="search-wrap">
+      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      <input class="search-input" id="mob-search-input" data-field="search" placeholder="Search students" autocomplete="off">
+      <button type="button" class="search-clear" data-action="clear-search" data-target="mob-search-input" aria-label="Clear search" tabindex="-1">
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+      </button>
+    </div>
+  </div>
+  <div class="roster-campus" id="mob-campus-sel"></div>
+  <div class="mob-drawer-list" id="mob-student-list"></div>
+</div>
+
+<div class="shell">
+  <div class="sidebar" id="sidebar">
+    <div class="sidebar-head">
+      <div class="search-wrap">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+        <input class="search-input" id="search-input" data-field="search" placeholder="Search students" autocomplete="off">
+        <button type="button" class="search-clear" data-action="clear-search" data-target="search-input" aria-label="Clear search" tabindex="-1">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <button type="button" class="search-collapsed-btn" data-action="expand-search" title="Search students" aria-label="Search students">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+      </button>
+    </div>
+    <div class="roster-campus" id="desk-campus-sel"></div>
+    <div class="student-list" id="student-list"></div>
+  </div>
+  <div class="pane">
+    <div class="pane-body" id="pane-body"><div class="load-msg">Loading…</div></div>
+  </div>
+</div>
+
+<div id="tip" role="presentation" hidden></div>
+<div id="print-area" aria-hidden="true"></div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════
+// SPEDtrack — 15-minute partial interval behavior tracking.
+//
+// Security notes (FERPA):
+// - Access control is Supabase row-level security
+//   (sql/006_interval_tracking.sql); this page only ever sees rows for
+//   students the signed-in account owns.
+// - Every value from the database or a user is escaped with esc() before it
+//   goes into HTML, and no such value is ever placed inside an inline event
+//   handler — handlers are delegated and read ids from data-* attributes.
+// - Nothing identifying goes in the URL, and nothing is logged except
+//   Supabase error objects (never row data).
+// ═══════════════════════════════════════════════════════════════
+const SB_URL = 'https://owuqtnapskzionawmjkm.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6Im93dXF0bmFwc2t6aW9uYXdtamttIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODY4OTEyNjcsImV4cCI6MjEwMjQ2NzI2N30.9CyuI3kiDHVqy6pNr1CuAKdqCzYBhzrmy7bTI1X3ACo';
+const sb = supabase.createClient(SB_URL, SB_KEY);
+
+// ── Helpers (esc/initials/chips mirror index.html; esc here also escapes ') ──
+function esc(s){ return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function initials(name){ return (name||'').split(' ').map(w=>w[0]||'').slice(0,2).join('').toUpperCase()||'?'; }
+function acctInitials(name){
+  if(!name) return '?';
+  const local = name.includes('@') ? name.split('@')[0] : name;
+  const parts = local.trim().split(/[\s._-]+/).filter(Boolean);
+  if(parts.length>=2) return (parts[0][0]+parts[parts.length-1][0]).toUpperCase();
+  return (parts[0]||'').slice(0,2).toUpperCase() || '?';
+}
+const GOLD_GRADES = new Set(['Pre-Kindergarten','Kindergarten','1st Grade','2nd Grade','3rd Grade','4th Grade','5th Grade']);
+const BLUE_GRADES = new Set(['6th Grade','7th Grade','8th Grade']);
+function gradeChipHTML(grade){
+  if(!grade) return '';
+  const style = GOLD_GRADES.has(grade) ? 'background:rgba(234,179,8,0.12);color:rgb(161,98,7)'
+    : BLUE_GRADES.has(grade) ? 'background:rgba(59,130,246,0.12);color:rgb(29,78,216)'
+    : 'background:rgba(220,38,38,0.12);color:rgb(185,28,28)';
+  return `<span class="grade-chip" style="${style}">${esc(grade)}</span>`;
+}
+const ROW_STATUS_COLORS = {
+  'full-time':            'background:rgba(22,163,74,0.12);color:rgb(22,163,74)',
+  'part-time transition': 'background:rgba(59,130,246,0.12);color:rgb(59,130,246)',
+  'starting':             'background:rgba(202,138,4,0.12);color:rgb(202,138,4)',
+  'exiting':              'background:rgba(220,38,38,0.12);color:rgb(220,38,38)',
+};
+function statusChipHTML(status){
+  if(!status) return '';
+  const style = ROW_STATUS_COLORS[status.toLowerCase()] || 'background:var(--surface2);color:var(--text-3)';
+  return `<span class="status-chip" style="${style}">${esc(status)}</span>`;
+}
+const META_CHIP_ICONS = {
+  campus:    '<path d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11z"/><circle cx="12" cy="10" r="2.5"/>',
+  classroom: '<path d="M5 21V5a2 2 0 0 1 2-2h6l6 3v15"/><path d="M13 3v18"/><circle cx="10" cy="12" r="1"/>',
+  teacher:   '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-8 8-8s8 3.5 8 8"/>',
+};
+function metaChip(iconKey, text){
+  if(!text) return '';
+  return `<span class="meta-chip"><svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">${META_CHIP_ICONS[iconKey]}</svg>${esc(text)}</span>`;
+}
+const pad2 = n => String(n).padStart(2, '0');
+function localDateStr(d = new Date()){ return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; }
+function localTimeStr(d = new Date()){ return `${pad2(d.getHours())}:${pad2(d.getMinutes())}`; }
+// Roster display preferences are shared with SPEDsheet (same localStorage
+// keys on this site): the dragged teacher-group order and whether the
+// sidebar is collapsed follow the user between the two tools.
+const TEACHER_ORDER_KEY = 'ppdc_teacher_order';
+const SIDEBAR_KEY = 'ppdc_sidebar';
+let teacherOrder = [];
+try { teacherOrder = JSON.parse(localStorage.getItem(TEACHER_ORDER_KEY) || '[]'); } catch(e) { teacherOrder = []; }
+function saveTeacherOrder(){ try { localStorage.setItem(TEACHER_ORDER_KEY, JSON.stringify(teacherOrder)); } catch(e) {} }
+// Ranked teachers first (in dragged order), then the rest alphabetically,
+// with "No Teacher" always last — same rule as SPEDsheet.
+function teacherSortIndex(name){
+  if(name === 'No Teacher') return Infinity;
+  const i = teacherOrder.indexOf(name);
+  return i === -1 ? teacherOrder.length : i;
+}
+const isMobile = () => window.innerWidth <= 768;
+
+// ═══════════════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════════════
+const IT = window.IntervalTrack, GP = window.GradingPeriods;
+let currentUser = null;
+const A = {
+  students: [], subjects: [],
+  cur: null,              // selected student id
+  view: 'sheet',          // 'sheet' | 'trends' | 'setup'
+  date: localDateStr(),
+  setup: null,            // the student's saved setup, or null if none yet
+  row: null,              // the sheet for A.date as last read from the server, or null
+  loading: false, error: '',
+};
+let _seq = 0;             // discards responses for a student/date no longer selected
+let F = null;             // setup form being edited
+let T = blankTrends();
+
+function blankTrends(){
+  return { loadedFor: null, loading: false, error: '', days: [], start: '', end: '', by: 'week', col: null };
+}
+function selectedStudent(){ return A.students.find(s => s.id === A.cur) || null; }
+const uid = () => 'c' + Math.random().toString(36).slice(2, 10);
+const plural = (n, w) => `${n} ${w}${n !== 1 ? 's' : ''}`;
+const pctText = v => v === null ? '–' : `${Math.round(v)}%`;
+const colName = c => c.name.trim().replace(/:\s*$/, '');
+
+let _gpCal = {};
+async function loadSchoolCalendar(){
+  try { _gpCal = await GP.load(sb); }
+  catch(e) { console.error('school calendar load:', e); _gpCal = {}; }
+}
+function openSchoolCalendar(){
+  GP.openEditor({ sb, ownerId: currentUser.id, calendar: _gpCal, year: GP.schoolYearOf(T.end || A.date),
+    onSaved: cal => { _gpCal = cal; if(A.view === 'trends') renderPane(); } });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// DATA
+// ═══════════════════════════════════════════════════════════════
+async function loadReference(){
+  const [stu, sub] = await Promise.all([
+    sb.from('students').select('id, first_name, last_name, grade, status, campus, classroom, teacher, pn, pt')
+      .eq('active', true).order('last_name').order('first_name'),
+    sb.from('subjects').select('id, name').order('name'),
+  ]);
+  if(stu.error){ console.error('load students:', stu.error); throw stu.error; }
+  if(sub.error) console.error('load subjects:', sub.error); // only used to suggest activities
+  A.students = stu.data.map(r => ({
+    id: r.id, firstName: r.first_name || '', lastName: r.last_name || '',
+    name: [r.first_name, r.last_name].filter(Boolean).join(' '),
+    grade: r.grade || '', status: r.status || '', campus: r.campus || '',
+    classroom: r.classroom || '', teacher: r.teacher || '', pn: r.pn || {}, pt: r.pt || {},
+  }));
+  A.subjects = sub.data || [];
+}
+
+const rowToDay = r => ({ id: r.id, rev: r.rev, date: r.date, start: r.start_time, end: r.end_time, interval: r.interval_minutes,
+  marks: r.marks || {}, incident: r.incident_report, notes: r.notes || '' });
+const rowToSetup = r => ({ start: r.start_time, end: r.end_time, interval: r.interval_minutes, columns: r.columns || [], activities: r.activities || {} });
+const tableMissing = e => e && (e.code === '42P01' || e.code === 'PGRST205');
+
+async function loadStudent(){
+  const seq = ++_seq, sid = A.cur;
+  A.loading = true; A.error = ''; A.setup = null; A.row = null;
+  renderPane();
+  const [set, day] = await Promise.all([
+    sb.from('interval_setups').select('*').eq('student_id', sid).maybeSingle(),
+    sb.from('interval_days').select('*').eq('student_id', sid).eq('date', A.date).maybeSingle(),
+  ]);
+  if(seq !== _seq) return;
+  A.loading = false;
+  const err = set.error || day.error;
+  if(err){
+    console.error('load interval data:', err);
+    A.error = tableMissing(err) ? "SPEDtrack isn't set up yet. Run sql/006_interval_tracking.sql in the Supabase SQL Editor, then reload."
+      : "Couldn't load this student's sheets. Check your connection and try again.";
+    renderPane(); return;
+  }
+  A.setup = set.data ? rowToSetup(set.data) : null;
+  A.row = day.data ? rowToDay(day.data) : null;
+  if(!A.setup) A.view = 'setup';
+  if(A.view === 'setup') F = setupForm();
+  if(A.view === 'trends') loadTrends(); else renderPane();
+}
+
+// Re-reads the open sheet: after a date change, or (quietly) on returning
+// to the tab in case someone else has been marking it.
+async function loadDay(quiet){
+  const seq = ++_seq, sid = A.cur, date = A.date;
+  if(!quiet){ A.row = null; A.loading = true; A.error = ''; renderPane(); }
+  const { data, error } = await sb.from('interval_days').select('*').eq('student_id', sid).eq('date', date).maybeSingle();
+  if(seq !== _seq) return;
+  if(error){
+    console.error('load sheet:', error);
+    if(quiet) return;
+    A.loading = false; A.error = "Couldn't load this sheet. Check your connection and try again."; renderPane(); return;
+  }
+  A.loading = false;
+  const before = quiet ? sheetKey() : '';
+  // A save that finished while this was loading is newer; keep it.
+  if(!A.row || (data && data.rev >= A.row.rev)) A.row = data ? rowToDay(data) : null;
+  if(!quiet || sheetKey() !== before) renderPane();
+}
+
+// ── The open sheet = last saved version + edits not saved yet ──
+const opKey = (sid, date) => sid + '|' + date;
+function freshDay(date){
+  const marks = {};
+  for(const k of IT.slotKeys(A.setup.start, A.setup.end, A.setup.interval)) if(A.setup.activities[k]) marks[k] = { a: A.setup.activities[k] };
+  return { date, start: A.setup.start, end: A.setup.end, interval: A.setup.interval, marks, incident: null, notes: '' };
+}
+function currentDay(){
+  const k = opKey(A.cur, A.date);
+  return IT.applyOp(IT.applyOp(A.row || freshDay(A.date), _inflight.get(k)), _pending.get(k));
+}
+// What's visible on the sheet, for spotting changes made elsewhere.
+function sheetKey(){
+  if(!A.setup) return '';
+  const d = currentDay();
+  return JSON.stringify([IT.daySlots(d).map(s => { const m = d.marks[s] || {}; return [s, m.a || '', !!m.na, Object.entries(m.v || {}).sort()]; }), d.incident, d.notes]);
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SAVING — edits are queued per cell, replayed onto the newest saved sheet,
+// retried until they go through, and kept on this device meanwhile.
+// ═══════════════════════════════════════════════════════════════
+const _pending = new Map(), _inflight = new Map(); // "sid|date" → op (see interval-track.js)
+const RETRY_SECS = [5, 15, 30, 60];
+const UNSAVED_MAX_DAYS = 14;
+let _saveTimer = null, _running = null, _fails = 0, _problem = '';
+
+const unsavedKey = () => 'ppdc_unsaved_track_' + currentUser.id;
+function keepOnDevice(){
+  const ops = [...new Set([..._inflight.keys(), ..._pending.keys()])].map(k => IT.mergeOp(_inflight.get(k) || {}, _pending.get(k) || {}));
+  try {
+    if(ops.length) localStorage.setItem(unsavedKey(), JSON.stringify({ t: Date.now(), ops }));
+    else localStorage.removeItem(unsavedKey());
+  } catch(e) {}
+}
+function restoreFromDevice(){
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(unsavedKey()) || 'null'); } catch(e) {}
+  if(!saved) return;
+  if(Date.now() - saved.t < UNSAVED_MAX_DAYS * 864e5){
+    for(const op of saved.ops || []) if(A.students.some(s => s.id === op.sid) && op.date && op.base) _pending.set(opKey(op.sid, op.date), op);
+  }
+  keepOnDevice();
+  if(_pending.size) runSaves();
+}
+
+function edit(patch){
+  const k = opKey(A.cur, A.date);
+  const op = _pending.get(k) || { sid: A.cur, date: A.date, base: freshDay(A.date), cells: {}, f: {} };
+  _pending.set(k, IT.mergeOp(op, patch));
+  T.loadedFor = null; // trends are out of date now
+  keepOnDevice();
+  if(!_fails) scheduleSave(700);
+  renderSaveState();
+}
+function scheduleSave(ms){ clearTimeout(_saveTimer); _saveTimer = setTimeout(runSaves, ms); }
+
+function problemKind(e){
+  const s = `${e?.code || ''} ${e?.status || ''} ${e?.message || e || ''}`;
+  if(!navigator.onLine || /failed to fetch|networkerror|load failed|network/i.test(s)) return 'offline';
+  if(/jwt|PGRST30\d|\b401\b/i.test(s)) return 'auth';
+  return 'error';
+}
+
+function runSaves(){
+  if(!_running) _running = doSaves().finally(() => { _running = null; });
+  return _running;
+}
+async function doSaves(){
+  clearTimeout(_saveTimer);
+  let refreshed = false;
+  while(_pending.size){
+    const [k, op] = _pending.entries().next().value;
+    _pending.delete(k); _inflight.set(k, op);
+    renderSaveState();
+    let row = null, err = null;
+    try { row = await saveOp(op); } catch(e) { err = e; }
+    if(err){
+      _pending.set(k, IT.mergeOp(op, _pending.get(k) || {}));
+      _inflight.delete(k);
+      _problem = problemKind(err);
+      console.error('save sheet:', err);
+      if(_problem === 'auth' && !refreshed){
+        refreshed = true;
+        const { error } = await sb.auth.refreshSession();
+        if(!error) continue;
+      }
+      scheduleSave(RETRY_SECS[Math.min(_fails++, RETRY_SECS.length - 1)] * 1000);
+      break;
+    }
+    _fails = 0; _problem = '';
+    const open = k === opKey(A.cur, A.date) && A.setup;
+    const before = open ? sheetKey() : '';
+    _inflight.delete(k);
+    if(open){
+      A.row = row;
+      // Someone else's marks came back with ours: show them.
+      if(A.view === 'sheet' && sheetKey() !== before) renderPane();
+    }
+  }
+  keepOnDevice(); renderSaveState();
+}
+
+// Writes one sheet's edits on top of its newest saved version. If another
+// save lands in between, the revision no longer matches: read and try again.
+async function saveOp(op){
+  for(let i = 0; i < 6; i++){
+    const { data: cur, error } = await sb.from('interval_days').select('*').eq('student_id', op.sid).eq('date', op.date).maybeSingle();
+    if(error) throw error;
+    const day = IT.applyOp(cur ? rowToDay(cur) : op.base, op);
+    const vals = { start_time: day.start, end_time: day.end, interval_minutes: day.interval, marks: day.marks, incident_report: day.incident, notes: day.notes };
+    if(cur){
+      const res = await sb.from('interval_days').update(vals).eq('id', cur.id).eq('rev', cur.rev).select();
+      if(res.error) throw res.error;
+      if(res.data.length) return rowToDay(res.data[0]);
+    } else {
+      const res = await sb.from('interval_days').insert({ student_id: op.sid, date: op.date, ...vals }).select().single();
+      if(!res.error) return rowToDay(res.data);
+      if(res.error.code !== '23505') throw res.error; // 23505: someone just started the same sheet
+    }
+  }
+  throw new Error('sheet is being changed elsewhere');
+}
+
+function renderSaveState(){
+  const el = document.getElementById('save-state');
+  if(!el) return;
+  const busy = _pending.size || _inflight.size;
+  const [cls, text, title] = _problem && busy
+    ? ['bad', { offline: 'Offline – not saved', auth: 'Sign-in expired', error: 'Save failed – retrying' }[_problem],
+        'Your changes are kept on this device and will save automatically. Click to try now.']
+    : busy ? ['', 'Saving…', ''] : A.row ? ['ok', 'Saved', ''] : ['', 'Not started', ''];
+  el.className = 'save-state ' + cls; el.textContent = text; el.title = title;
+}
+window.addEventListener('online', () => { if(_pending.size) runSaves(); });
+document.addEventListener('visibilitychange', () => {
+  if(document.hidden){ if(_pending.size && !_fails) runSaves(); }
+  else if(A.cur && A.setup && A.view === 'sheet' && !A.loading && !A.error && !_pending.size && !_inflight.size) loadDay(true);
+});
+window.addEventListener('beforeunload', e => {
+  if(_pending.size || _inflight.size || F?.dirty){ e.preventDefault(); e.returnValue = ''; }
+});
+
+async function signOut(){
+  if(!confirmLeave()) return;
+  if(_pending.size || _inflight.size) await runSaves();
+  if(!ToolSession.confirmSignOut()) return;
+  clearTimeout(_saveTimer); _pending.clear(); if(F) F.dirty = false;
+  sb.auth.signOut();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// ROSTER
+// ═══════════════════════════════════════════════════════════════
+// ── Student roster: mirrors SPEDsheet's sidebar (search, teacher filter
+// dropdown, teacher groups you can isolate or drag to reorder). Teacher
+// names are user data, so they travel in escaped data-* attributes and are
+// read back via dataset — never spliced into inline handlers.
+const ROSTER_ALL_LABEL = 'Eastview Caseload'; // same "all teachers" label SPEDsheet uses
+const R = { search: '', teacher: null, dropdownOpen: false, renderedOrder: [], dragTeacher: null };
+
+function rosterSearchMatches(){
+  const q = R.search.trim().toLowerCase();
+  if(!q) return A.students;
+  return A.students.filter(s =>
+    s.name.toLowerCase().includes(q) || s.grade.toLowerCase().includes(q) ||
+    s.teacher.toLowerCase().includes(q) || s.classroom.toLowerCase().includes(q));
+}
+
+function teacherDropdownHTML(pre){
+  const counts = new Map();
+  pre.forEach(s => { const t = s.teacher || 'No Teacher'; counts.set(t, (counts.get(t) || 0) + 1); });
+  const list = [...counts.entries()].sort(([a], [b]) => (a === 'No Teacher') - (b === 'No Teacher') || a.localeCompare(b));
+  const selCount = R.teacher ? (counts.get(R.teacher) || 0) : pre.length;
+  const chev = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>';
+  return `<button type="button" class="roster-campus-btn" data-action="toggle-teacher-dropdown" aria-expanded="${R.dropdownOpen}">
+      <span>${esc(R.teacher || ROSTER_ALL_LABEL)}</span><span class="roster-campus-count">${selCount}</span>${chev}
+    </button>
+    <div class="roster-campus-panel">
+      <button type="button" class="roster-campus-opt${R.teacher ? '' : ' active'}" data-action="set-teacher" data-teacher="">
+        <span>${esc(ROSTER_ALL_LABEL)}</span><span class="roster-campus-opt-count">${pre.length}</span></button>
+      ${list.map(([t, n]) => `<button type="button" class="roster-campus-opt${R.teacher === t ? ' active' : ''}" data-action="set-teacher" data-teacher="${esc(t)}">
+        <span>${esc(t)}</span><span class="roster-campus-opt-count">${n}</span></button>`).join('')}
+    </div>`;
+}
+
+function rosterRowsHTML(list){
+  if(!A.students.length) return `<div class="roster-empty">No students yet. Add students in SPEDsheet first.</div>`;
+  if(!list.length) return `<div class="roster-empty">No matches</div>`;
+  const groups = new Map();
+  list.forEach(s => { const t = s.teacher || 'No Teacher'; if(!groups.has(t)) groups.set(t, []); groups.get(t).push(s); });
+  const entries = [...groups.entries()].sort(([a], [b]) => teacherSortIndex(a) - teacherSortIndex(b) || a.localeCompare(b));
+  // This render's visual order (minus the pinned "No Teacher" bucket), so a
+  // drop can compute the complete new order.
+  R.renderedOrder = entries.map(([t]) => t).filter(t => t !== 'No Teacher');
+  const byLast = (a, b) => (a.lastName || a.name).localeCompare(b.lastName || b.name) || a.name.localeCompare(b.name);
+  const grip = `<span class="roster-teacher-grip" title="Drag to reorder"><svg width="10" height="16" viewBox="0 0 10 16" fill="currentColor"><circle cx="2.5" cy="2.5" r="1.5"/><circle cx="7.5" cy="2.5" r="1.5"/><circle cx="2.5" cy="8" r="1.5"/><circle cx="7.5" cy="8" r="1.5"/><circle cx="2.5" cy="13.5" r="1.5"/><circle cx="7.5" cy="13.5" r="1.5"/></svg></span>`;
+  return entries.map(([teacher, studs]) => {
+    const isolated = R.teacher === teacher;
+    const draggable = teacher !== 'No Teacher';
+    const icon = isolated
+      ? `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>`
+      : `<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4.5 3.5-8 8-8s8 3.5 8 8"/></svg>`;
+    const hdr = `<div class="roster-teacher-hdr${isolated ? ' isolated' : ''}${draggable ? ' draggable-hdr' : ''}"${draggable ? ' draggable="true"' : ''} data-action="isolate-teacher" data-teacher="${esc(teacher)}" title="${isolated ? 'Show all teachers' : 'Filter to this teacher'}">
+      ${draggable ? grip : ''}${esc(teacher)}
+      <span class="roster-teacher-icon">${icon}</span>
+      <span class="roster-hdr-count">${studs.length}</span>
+    </div>`;
+    return hdr + [...studs].sort(byLast).map(s => `<button type="button" class="student-item${s.id === A.cur ? ' active' : ''}" data-action="select-student" data-sid="${esc(s.id)}" title="${esc(s.name)}">
+        <div class="stu-avatar">${esc(initials(s.name))}</div>
+        <div class="stu-info"><div class="stu-name">${esc(s.name)}</div>${statusChipHTML(s.status)}</div>
+      </button>`).join('');
+  }).join('');
+}
+
+// Renders only the visible roster — the sidebar on desktop, the drawer on
+// phones (the other is display:none); a resize across the breakpoint
+// re-renders the newly visible one.
+function renderRoster(){
+  const mobile = isMobile();
+  for(const id of ['search-input', 'mob-search-input']){
+    const el = document.getElementById(id);
+    if(el && el.value !== R.search) el.value = R.search;
+  }
+  const count = document.getElementById('mob-stu-count');
+  if(count) count.textContent = A.students.length ? `(${A.students.length})` : '';
+  const pre = rosterSearchMatches();
+  const sel = document.getElementById(mobile ? 'mob-campus-sel' : 'desk-campus-sel');
+  if(sel){ sel.classList.toggle('open', R.dropdownOpen); sel.innerHTML = teacherDropdownHTML(pre); }
+  const list = R.teacher ? pre.filter(s => (s.teacher || 'No Teacher') === R.teacher) : pre;
+  document.getElementById(mobile ? 'mob-student-list' : 'student-list').innerHTML = rosterRowsHTML(list);
+  updateMobStuBtn();
+}
+
+// Debounced like SPEDsheet: rebuilding the list on every keystroke stutters
+// on slower devices; 120ms still feels instant.
+let _searchTimer = null;
+function setRosterSearch(v){
+  R.search = v;
+  clearTimeout(_searchTimer);
+  _searchTimer = setTimeout(renderRoster, 120);
+}
+
+function updateMobStuBtn(){
+  const el = document.getElementById('mob-stu-name');
+  if(el) el.textContent = selectedStudent()?.name || 'Students';
+}
+function openDrawer(){
+  document.getElementById('mob-drawer-backdrop').classList.add('open');
+  document.getElementById('mob-drawer').classList.add('open');
+}
+function closeDrawer(){
+  document.getElementById('mob-drawer-backdrop').classList.remove('open');
+  document.getElementById('mob-drawer').classList.remove('open');
+}
+
+// ── Sidebar collapse (desktop) — shares SPEDsheet's saved preference ──
+function setSidebarCollapsed(collapsed){
+  document.getElementById('sidebar').classList.toggle('collapsed', collapsed);
+  const icon = document.getElementById('topbar-hamburger-icon');
+  if(icon) icon.textContent = collapsed ? 'menu' : 'menu_open';
+  try { localStorage.setItem(SIDEBAR_KEY, String(collapsed)); } catch(e) {}
+}
+function restoreSidebar(){
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(SIDEBAR_KEY) === 'true'; } catch(e) {}
+  document.getElementById('sidebar').classList.toggle('collapsed', collapsed);
+  const icon = document.getElementById('topbar-hamburger-icon');
+  if(icon) icon.textContent = collapsed ? 'menu' : 'menu_open';
+}
+
+// ── Drag to reorder teacher groups (desktop; HTML5 drag-and-drop doesn't
+// fire reliably on touch, so phones just show the saved order) ──
+document.addEventListener('dragstart', e => {
+  const hdr = e.target.closest?.('.roster-teacher-hdr[draggable="true"]');
+  if(!hdr) return;
+  R.dragTeacher = hdr.dataset.teacher;
+  e.dataTransfer.effectAllowed = 'move';
+  try { e.dataTransfer.setData('text/plain', R.dragTeacher); } catch(err) {}
+  hdr.classList.add('dragging');
+});
+document.addEventListener('dragover', e => {
+  if(R.dragTeacher === null || !e.target.closest?.('.roster-teacher-hdr')) return;
+  e.preventDefault(); // required for drop to fire
+  e.dataTransfer.dropEffect = 'move';
+});
+document.addEventListener('drop', e => {
+  const hdr = e.target.closest?.('.roster-teacher-hdr');
+  if(R.dragTeacher === null || !hdr) return;
+  e.preventDefault();
+  const target = hdr.dataset.teacher;
+  if(target !== R.dragTeacher){
+    // Insert the dragged teacher just before the drop target, then save
+    // that as the explicit order.
+    const order = R.renderedOrder.filter(t => t !== R.dragTeacher);
+    const idx = order.indexOf(target);
+    if(idx >= 0){ order.splice(idx, 0, R.dragTeacher); teacherOrder = order; saveTeacherOrder(); }
+  }
+  R.dragTeacher = null;
+  renderRoster();
+});
+document.addEventListener('dragend', () => {
+  R.dragTeacher = null;
+  document.querySelectorAll('.roster-teacher-hdr.dragging').forEach(el => el.classList.remove('dragging'));
+});
+
+// ═══════════════════════════════════════════════════════════════
+// PANE
+// ═══════════════════════════════════════════════════════════════
+// Re-rendering replaces the DOM, so put focus (and the cursor) back.
+function keepFocus(fn){
+  const el = document.activeElement, id = el?.id;
+  let pos = null;
+  try { pos = el.selectionStart; } catch(e) {}
+  const body = document.getElementById('pane-body'), top = body.scrollTop;
+  fn();
+  body.scrollTop = top;
+  const next = id && document.getElementById(id);
+  if(!next || next === document.activeElement) return;
+  next.focus({ preventScroll: true });
+  if(pos != null) try { next.setSelectionRange(pos, pos); } catch(e) {}
+}
+
+function renderPane(){
+  keepFocus(() => {
+    const el = document.getElementById('pane-body'), s = selectedStudent();
+    if(!s){
+      el.innerHTML = `<div class="pane-empty"><div class="pane-empty-title">Choose a student</div>Pick a student from the list to track behavior in 15-minute intervals.</div>`;
+      return;
+    }
+    const chips = [gradeChipHTML(s.grade), metaChip('teacher', s.teacher), metaChip('campus', s.campus), metaChip('classroom', s.classroom)].filter(Boolean);
+    const tab = (v, label) => `<button type="button" role="tab" class="view-btn${A.view === v ? ' on' : ''}" aria-selected="${A.view === v}" data-action="view" data-view="${v}"${!A.setup && v !== 'setup' ? ' disabled' : ''}>${label}</button>`;
+    const header = `<div class="stu-header">
+      <div class="stu-header-avatar">${esc(initials(s.name))}</div>
+      <div class="stu-header-info"><div class="stu-header-name">${esc(s.name)}</div>${chips.length ? `<div class="stu-meta-fields">${chips.join('')}</div>` : ''}</div>
+      <div class="view-seg" role="tablist" aria-label="View">${tab('sheet', 'Sheet')}${tab('trends', 'Trends')}${tab('setup', 'Setup')}</div>
+    </div>`;
+    const body = A.error ? `<div class="pane-empty"><div class="pane-empty-title">Nothing to show yet</div>${esc(A.error)}<br><br><button type="button" class="mbtn mbtn-ghost" data-action="reload">Try again</button></div>`
+      : A.loading ? '<div class="load-msg">Loading…</div>'
+      : A.view === 'setup' ? setupHTML() : A.view === 'trends' ? trendsHTML() : sheetHTML();
+    el.innerHTML = header + body;
+    renderSaveState();
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SHEET
+// ═══════════════════════════════════════════════════════════════
+const cellId = (slot, col) => `c-${slot}-${col}`;
+function segHTML(day, slot, c){
+  // In an N/A row only the row's own N/A button lights up; the marks
+  // underneath stay visible (dimmed) because un-marking brings them back.
+  const v = day.marks[slot]?.v?.[c.id] || '';
+  const b = (val, label, cls, long) => `<button type="button" class="mk ${cls}${v === val ? ' on' : ''}"${val === 'Y' ? ` id="${esc(cellId(slot, c.id))}"` : ''} data-action="mark" data-slot="${slot}" data-col="${esc(c.id)}" data-val="${val}" aria-pressed="${v === val}" aria-label="${esc(colName(c))}, ${IT.slotLabel(slot, day.interval)}: ${long}">${label}</button>`;
+  return `<span class="col-lbl">${esc(colName(c))}</span><span class="seg" role="group">${b('Y', 'Y', c.yes === 'success' ? 'success' : 'concern', 'Yes')}${b('N', 'N', '', 'No')}${b('NA', 'N/A', 'na', 'Not applicable')}</span>`;
+}
+function nowSlot(day){
+  if(day.date !== localDateStr()) return null;
+  const t = localTimeStr();
+  return IT.daySlots(day).find(k => k <= t && t < IT.toKey(IT.toMin(k) + day.interval)) || null;
+}
+function rowHTML(day, slot, cols, now){
+  const m = day.marks[slot] || {}, when = IT.slotLabel(slot, day.interval);
+  return `<tr data-row="${slot}" class="${m.na ? 'row-na' : ''}${slot === now ? ' now' : ''}">
+    <td class="trk-time c-time">${when}${slot === now ? '<span class="trk-now">Now</span>' : ''}</td>
+    <td class="c-act"><input class="trk-act" id="a-${slot}" data-field="act" data-slot="${slot}" list="act-list" maxlength="80" placeholder="Activity" aria-label="Activity, ${when}" autocomplete="off" value="${esc(m.a || '')}"></td>
+    <td class="c-na"><button type="button" class="mk na${m.na ? ' on' : ''}" id="na-${slot}" data-action="row-na" data-slot="${slot}" aria-pressed="${!!m.na}" title="Student not present for this interval" aria-label="Not present, ${when}">N/A</button></td>
+    ${cols.map(c => `<td class="seg-cell" data-cell="${esc(c.id)}">${segHTML(day, slot, c)}</td>`).join('')}
+  </tr>`;
+}
+function footCellHTML(day, c){
+  const t = IT.tally(day, c.id);
+  const sub = [t.scored ? pctText(t.pct) : '', t.na ? `${t.na} N/A` : '', t.blank ? `${t.blank} blank` : ''].filter(Boolean).join(' · ');
+  return `<span class="col-lbl">${esc(colName(c))}</span><span><span class="frac">${t.y} / ${t.scored}</span> <span class="frac-sub">${sub}</span></span>`;
+}
+function activityOptions(){
+  const names = new Set([...A.subjects.map(s => s.name), ...Object.values(A.setup?.activities || {})].filter(Boolean));
+  return `<datalist id="act-list">${[...names].map(n => `<option value="${esc(n)}"></option>`).join('')}</datalist>`;
+}
+const fmtDay = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric' });
+
+function sheetHTML(){
+  const day = currentDay(), cols = IT.columnsFor(A.setup.columns, day), slots = IT.daySlots(day), now = nowSlot(day);
+  _nowShown = now;
+  const allNA = slots.every(k => day.marks[k]?.na);
+  const defs = cols.filter(c => (c.definition || '').trim());
+  const chev = d => `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="${d}"/></svg>`;
+  const inc = (v, label) => `<button type="button" class="mk${day.incident === v ? ' on' : ''}" id="inc-${v}" data-action="incident" data-val="${v}" aria-pressed="${day.incident === v}">${label}</button>`;
+  return `<div class="section-card"><div class="trk-bar">
+      <button type="button" class="icon-btn" data-action="step-day" data-dir="-1" aria-label="Previous school day">${chev('15 18 9 12 15 6')}</button>
+      <input class="fin" type="date" id="trk-date" data-field="date" aria-label="Date" value="${esc(A.date)}">
+      <button type="button" class="icon-btn" data-action="step-day" data-dir="1" aria-label="Next school day">${chev('9 18 15 12 9 6')}</button>
+      ${A.date !== localDateStr() ? '<button type="button" class="text-link" data-action="today">Today</button>' : ''}
+      <span class="trk-day">${esc(fmtDay(A.date))}</span>
+      <button type="button" class="save-state" id="save-state" data-action="save-now"></button>
+      <div class="trk-acts">
+        <button type="button" class="mbtn mbtn-outline mbtn-sm" data-action="all-na" title="For an absence. Marks already made are kept and come back if you undo this.">${allNA ? 'Undo all N/A' : 'Mark all N/A'}</button>
+        <button type="button" class="mbtn mbtn-ghost mbtn-sm" data-action="print">Print sheet</button>
+        <button type="button" class="mbtn mbtn-ghost mbtn-sm" data-action="print-blank">Print blank</button>
+      </div>
+    </div></div>
+    <div class="trk-grid">
+      <div class="section-card">
+        <div class="trk-scroll"><table class="trk-table" style="min-width:${322 + cols.length * 140}px">
+          <colgroup><col class="w-time"><col><col class="w-na">${cols.map(() => '<col class="w-col">').join('')}</colgroup>
+          <thead><tr><th scope="col">Time</th><th scope="col">Center / Activity</th><th scope="col">N/A</th>${cols.map(c => `<th scope="col">${esc(colName(c))}${c.archived ? '<span class="trk-arch">Removed column</span>' : ''}</th>`).join('')}</tr></thead>
+          <tbody id="trk-rows">${slots.map(k => rowHTML(day, k, cols, now)).join('')}</tbody>
+          <tfoot><tr class="trk-foot"><td colspan="3">Interval fraction</td>${cols.map(c => `<td data-foot="${esc(c.id)}">${footCellHTML(day, c)}</td>`).join('')}</tr></tfoot>
+        </table></div>
+        <div class="trk-hint">Mark Y if it happened at any point in the interval. The fraction is Y over the intervals marked Y or N, so N/A and blanks are left out.<span class="trk-keys"> Entering a paper sheet? Click a Y, then use the Y, N and A keys; arrow keys move around.</span></div>
+        ${activityOptions()}
+      </div>
+      <div class="trk-side">
+        <div class="section-card"><div class="sc-head"><span class="sc-title">Notes</span></div><div class="side-body">
+          <div><span class="fl">Incident report written?</span><span class="seg">${inc(true, 'Yes')}${inc(false, 'No')}</span></div>
+          <div><label class="fl" for="trk-notes">Other notes</label><textarea class="fin fta" id="trk-notes" data-field="notes" maxlength="5000">${esc(day.notes)}</textarea></div>
+        </div></div>
+        ${defs.length ? `<div class="section-card"><div class="sc-head"><span class="sc-title">Definitions</span></div><div class="side-body">${defs.map(c => `<div class="def"><b>${esc(colName(c))}:</b> ${esc(c.definition)}</div>`).join('')}</div></div>` : ''}
+      </div>
+    </div>`;
+}
+
+// Updates one interval and the totals in place, so a tap doesn't rebuild
+// the whole sheet.
+function patchRow(slot){
+  const day = currentDay(), cols = IT.columnsFor(A.setup.columns, day);
+  const tr = document.querySelector(`tr[data-row="${slot}"]`);
+  if(!tr || cols.length !== tr.querySelectorAll('[data-cell]').length){ renderPane(); return; }
+  const tmp = document.createElement('tbody');
+  tmp.innerHTML = rowHTML(day, slot, cols, nowSlot(day));
+  const next = tmp.firstElementChild, f = document.activeElement;
+  // Only each cell's Y button has an id, so find the focused one by position.
+  const at = tr.contains(f) ? [...tr.querySelectorAll('button, input')].indexOf(f) : -1;
+  tr.replaceWith(next);
+  if(at >= 0) next.querySelectorAll('button, input')[at]?.focus({ preventScroll: true });
+  cols.forEach(c => { const td = document.querySelector(`[data-foot="${CSS.escape(c.id)}"]`); if(td) td.innerHTML = footCellHTML(day, c); });
+}
+function setMark(slot, col, val){
+  const m = currentDay().marks[slot] || {};
+  // Marking a cell in an N/A row means the student was there after all.
+  if(m.na) edit({ cells: { [slot]: { na: false, v: { [col]: val } } } });
+  else edit({ cells: { [slot]: { v: { [col]: m.v?.[col] === val ? null : val } } } });
+  patchRow(slot);
+}
+function toggleRowNA(slot){
+  edit({ cells: { [slot]: { na: !currentDay().marks[slot]?.na } } });
+  patchRow(slot);
+}
+function toggleAllNA(){
+  const day = currentDay(), slots = IT.daySlots(day), na = !slots.every(k => day.marks[k]?.na);
+  edit({ cells: Object.fromEntries(slots.map(k => [k, { na }])) });
+  renderPane();
+}
+function setDate(date){
+  if(!date || date === A.date) return;
+  A.date = date;
+  if(_pending.size && !_fails) runSaves();
+  loadDay();
+}
+function stepDay(dir){
+  const d = new Date(A.date + 'T12:00:00');
+  do { d.setDate(d.getDate() + dir); } while(d.getDay() === 0 || d.getDay() === 6);
+  setDate(localDateStr(d));
+}
+// Keep the "Now" marker moving while the sheet is open.
+let _nowShown = null;
+setInterval(() => {
+  if(A.view !== 'sheet' || !A.setup || !A.cur || A.loading || A.error) return;
+  if(nowSlot(currentDay()) !== _nowShown) renderPane();
+}, 20000);
+
+// Keyboard entry: Y / N / A set the focused cell and move on; arrows move.
+function sheetKeydown(e){
+  const b = e.target.closest?.('button.mk[data-action="mark"]');
+  if(!b || e.ctrlKey || e.metaKey || e.altKey) return;
+  const cells = () => [...document.querySelectorAll('#trk-rows [data-cell]')];
+  const i = cells().indexOf(b.closest('[data-cell]')), perRow = document.querySelectorAll('#trk-rows tr:first-child [data-cell]').length;
+  const focusCell = n => cells()[n]?.querySelector('button').focus();
+  const val = { y: 'Y', n: 'N', a: 'NA' }[e.key.toLowerCase()];
+  if(val){
+    e.preventDefault();
+    const { slot, col } = b.dataset;
+    if(IT.cell(currentDay().marks[slot], col) !== val) setMark(slot, col, val);
+    focusCell(i + 1);
+    return;
+  }
+  const move = { ArrowDown: perRow, ArrowUp: -perRow, ArrowRight: 1, ArrowLeft: -1 }[e.key];
+  if(move){ e.preventDefault(); focusCell(i + move); }
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SETUP
+// ═══════════════════════════════════════════════════════════════
+// New students start from the paper form's layout.
+function setupForm(){
+  const s = A.setup, state = { dirty: false, saving: false, err: '' };
+  if(s) return { start: s.start, end: s.end, activities: { ...s.activities }, columns: s.columns.map(c => ({ ...c })), ...state };
+  return {
+    start: '07:45', end: '14:15', activities: { '07:45': 'Arrival', '08:00': 'Arrival', '14:00': 'Pack up / dismissal' },
+    columns: [
+      { id: uid(), name: 'Disruptive Behavior', definition: '', yes: 'concern' },
+      { id: uid(), name: 'Support Called?', definition: '', yes: 'concern' },
+      { id: uid(), name: 'Work Completed?', definition: '', yes: 'success' },
+    ], ...state,
+  };
+}
+const hoursOk = () => /^\d\d:\d\d$/.test(F.start) && /^\d\d:\d\d$/.test(F.end) && F.start < F.end;
+
+function setupHTML(){
+  const live = F.columns.filter(c => !c.archived), gone = F.columns.filter(c => c.archived);
+  const x = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>';
+  const hasSchedule = Object.keys(scheduleActivities()).length > 0;
+  return `<div class="section-card">
+      <div class="sc-head"><span class="sc-title">What to track</span><span class="sc-meta">Each one is a Y / N column on the sheet</span></div>
+      ${live.map((c, i) => `<div class="set-col">
+        <div><label class="fl" for="cn-${esc(c.id)}">Column ${i + 1}</label><input class="fin" id="cn-${esc(c.id)}" data-field="col-name" data-id="${esc(c.id)}" maxlength="80" placeholder="e.g. Disruptive Behavior" value="${esc(c.name)}"></div>
+        <div><label class="fl" for="cy-${esc(c.id)}">A Yes means</label><select class="fsel" id="cy-${esc(c.id)}" data-field="col-yes" data-id="${esc(c.id)}"><option value="concern"${c.yes !== 'success' ? ' selected' : ''}>A concern (red)</option><option value="success"${c.yes === 'success' ? ' selected' : ''}>A success (green)</option></select></div>
+        <button type="button" class="icon-btn danger" data-action="col-remove" data-id="${esc(c.id)}" aria-label="Remove ${esc(colName(c) || 'column')}" title="Remove column">${x}</button>
+        <div class="wide"><label class="fl" for="cd-${esc(c.id)}">Definition <span class="fl-note">(optional, shown on the sheet and printed)</span></label><textarea class="fin fta" id="cd-${esc(c.id)}" data-field="col-def" data-id="${esc(c.id)}" maxlength="2000" placeholder="What counts, with examples, and when an episode begins and ends">${esc(c.definition || '')}</textarea></div>
+      </div>`).join('')}
+      ${gone.length ? `<div class="set-removed">Removed, data kept: ${gone.map(c => `<button type="button" class="note-link" data-action="col-restore" data-id="${esc(c.id)}">${esc(colName(c))} · Restore</button>`).join('')}</div>` : ''}
+      <div class="set-body"><button type="button" class="mbtn mbtn-outline mbtn-sm" data-action="col-add">+ Add column</button></div>
+    </div>
+    <div class="section-card">
+      <div class="sc-head"><span class="sc-title">School day</span><span class="sc-meta">15-minute intervals</span></div>
+      <div class="set-body">
+        <div class="set-hours">
+          <div><label class="fl" for="set-start">Starts</label><input class="fin" type="time" id="set-start" data-field="set-start" value="${esc(F.start)}"></div>
+          <div><label class="fl" for="set-end">Ends</label><input class="fin" type="time" id="set-end" data-field="set-end" value="${esc(F.end)}"></div>
+          ${hasSchedule ? '<button type="button" class="mbtn mbtn-outline mbtn-sm" data-action="from-schedule">Fill blanks from SPEDsheet schedule</button>' : ''}
+        </div>
+        <div style="margin-top:18px"><span class="fl">Usual activities</span><div class="set-note">Filled in on every new sheet. They can still be changed on the day.</div></div>
+        <div class="set-acts">${hoursOk() ? IT.slotKeys(F.start, F.end).map(k => `<label class="set-act"><span>${IT.slotLabel(k)}</span><input class="fin" id="sa-${k}" data-field="set-act" data-slot="${k}" list="act-list" maxlength="80" autocomplete="off" value="${esc(F.activities[k] || '')}"></label>`).join('') : '<div class="set-note">The day must end after it starts.</div>'}</div>
+        ${activityOptions()}
+      </div>
+      <div class="set-ftr"><span class="set-msg msg-err" id="set-msg" role="alert">${esc(F.err)}</span>
+        ${A.setup ? '<button type="button" class="mbtn mbtn-ghost" data-action="setup-cancel">Cancel</button>' : ''}
+        <button type="button" class="mbtn mbtn-brand" data-action="setup-save"${F.saving ? ' disabled' : ''}>${F.saving ? 'Saving…' : A.setup ? 'Save' : 'Save and start tracking'}</button></div>
+    </div>`;
+}
+
+// Interval → subject, from the class times entered on the student's point sheet.
+function scheduleActivities(){
+  const s = selectedStudent(), out = {};
+  if(!s || !hoursOk()) return out;
+  const periods = Object.entries(s.pt || {}).map(([pi, t]) => ({ start: t?.start, end: t?.end, name: A.subjects.find(x => x.id === s.pn?.[pi])?.name }))
+    .filter(p => p.name && /^\d\d:\d\d/.test(p.start || '') && /^\d\d:\d\d/.test(p.end || ''));
+  for(const k of IT.slotKeys(F.start, F.end)){
+    const p = periods.find(x => x.start.slice(0, 5) <= k && k < x.end.slice(0, 5));
+    if(p) out[k] = p.name;
+  }
+  return out;
+}
+function touchSetup(){ F.dirty = true; F.err = ''; const m = document.getElementById('set-msg'); if(m) m.textContent = ''; }
+function confirmLeave(){ return !F?.dirty || confirm('Discard your unsaved setup changes?'); }
+
+async function saveSetup(){
+  if(F.saving) return;
+  const form = F, live = form.columns.filter(c => !c.archived), names = live.map(c => colName(c).toLowerCase());
+  form.err = !hoursOk() ? 'The school day must end after it starts.'
+    : !live.length ? 'Add at least one column.'
+    : names.some(n => !n) ? 'Every column needs a name.'
+    : new Set(names).size !== names.length ? 'Two columns have the same name.' : '';
+  if(form.err){ renderPane(); return; }
+  form.saving = true; renderPane();
+  const sid = A.cur, old = A.setup, slots = new Set(IT.slotKeys(form.start, form.end));
+  const activities = Object.fromEntries(Object.entries(form.activities).map(([k, v]) => [k, v.trim()]).filter(([k, v]) => v && slots.has(k)));
+  const columns = form.columns.map(c => ({ id: c.id, name: c.name.trim(), definition: (c.definition || '').trim(), yes: c.yes === 'success' ? 'success' : 'concern', ...(c.archived ? { archived: true } : {}) }));
+  const { data, error } = await sb.from('interval_setups')
+    .upsert({ student_id: sid, start_time: form.start, end_time: form.end, interval_minutes: IT.INTERVAL, columns, activities }, { onConflict: 'student_id' }).select().single();
+  form.saving = false;
+  if(error) console.error('save setup:', error);
+  if(sid !== A.cur) return;
+  if(error){ form.err = "Couldn't save. Check your connection and try again."; renderPane(); return; }
+  A.setup = rowToSetup(data);
+  // A sheet already started for today (or later) follows the new schedule,
+  // except activities someone changed by hand. Past sheets stay as they were.
+  if(old && A.row && A.date >= localDateStr()){
+    const day = currentDay(), cells = {}, f = {};
+    for(const k of IT.slotKeys(A.setup.start, A.setup.end)){
+      const was = old.activities[k] || '', is = A.setup.activities[k] || '';
+      if(was !== is && (day.marks[k]?.a || '') === was) cells[k] = { a: is };
+    }
+    if(day.start !== A.setup.start) f.start = A.setup.start;
+    if(day.end !== A.setup.end) f.end = A.setup.end;
+    if(Object.keys(cells).length || Object.keys(f).length) edit({ cells, f });
+  }
+  F = null; A.view = 'sheet'; T.loadedFor = null;
+  renderPane();
+  document.getElementById('pane-body').scrollTop = 0;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// TRENDS
+// ═══════════════════════════════════════════════════════════════
+async function loadTrends(){
+  const sid = A.cur;
+  if(T.loadedFor === sid){ renderPane(); return; }
+  const seq = ++_seq;
+  T.loading = true; T.error = ''; renderPane();
+  if(_pending.size || _inflight.size) await runSaves();
+  const { data, error } = await sb.from('interval_days').select('*').eq('student_id', sid).order('date');
+  if(seq !== _seq) return;
+  T.loading = false;
+  if(error){ console.error('load trends:', error); T.error = "Couldn't load this student's sheets. Check your connection and try again."; renderPane(); return; }
+  T.days = data.map(rowToDay); T.loadedFor = sid;
+  if(!T.start || !T.end){
+    // This quarter if it has data, otherwise everything.
+    const today = localDateStr();
+    const q = quarters().find(p => p.start <= today && today <= p.end);
+    const r = q && T.days.some(d => d.date >= q.start && d.date <= q.end) ? q : allDates();
+    T.start = r.start; T.end = r.end;
+  }
+  renderPane();
+}
+function allDates(){
+  const t = localDateStr(), first = T.days[0]?.date, last = T.days[T.days.length - 1]?.date;
+  return { start: first && first < t ? first : t, end: last && last > t ? last : t };
+}
+// Defined quarters across every school year with sheets, plus this one.
+function quarters(){
+  const years = [...new Set([GP.currentSchoolYear(), ...T.days.map(d => GP.schoolYearOf(d.date))])].sort();
+  return years.flatMap(y => GP.definedPeriods(_gpCal, y).filter(p => p.key[0] === 'Q')
+    .map(p => ({ ...p, key: `${y}-${p.key}`, label: years.length > 1 ? `${p.label}, ${GP.yearLabel(y)}` : p.label })));
+}
+const shortDate = d => new Date(d + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+function trendsHTML(){
+  if(T.error) return `<div class="pane-empty">${esc(T.error)}<br><br><button type="button" class="mbtn mbtn-ghost" data-action="view" data-view="trends">Try again</button></div>`;
+  if(T.loadedFor !== A.cur) return '<div class="load-msg">Loading…</div>';
+  const periods = GP.definedPeriods(_gpCal, GP.schoolYearOf(T.end || localDateStr())), qs = quarters();
+  if(T.by === 'period' && !qs.length) T.by = 'week';
+  const chip = (p, label) => `<button type="button" class="note-link${p.start === T.start && p.end === T.end ? ' on' : ''}" data-action="tr-range" data-start="${p.start}" data-end="${p.end}">${esc(label)}</button>`;
+  const by = (v, label) => `<button type="button" class="view-btn${T.by === v ? ' on' : ''}" aria-pressed="${T.by === v}" data-action="tr-by" data-by="${v}"${v === 'period' && !qs.length ? ' disabled title="Add your quarters in the School Calendar first"' : ''}>${label}</button>`;
+  const range = { start: T.start, end: T.end }, days = T.days.filter(d => d.date >= T.start && d.date <= T.end);
+  const cols = A.setup.columns.filter(c => !c.archived || IT.summarize(days, c.id).scored);
+  const recorded = days.filter(d => cols.some(c => IT.tally(d, c.id).scored)).length, incidents = days.filter(d => d.incident === true).length;
+  const controls = `<div class="section-card"><div class="sc-head"><span class="sc-title">Percent of intervals</span></div>
+    <div class="tr-ctl">
+      <div><label class="fl" for="tr-start">From</label><input class="fin" type="date" id="tr-start" data-field="tr-start" value="${esc(T.start)}"></div>
+      <div><label class="fl" for="tr-end">To</label><input class="fin" type="date" id="tr-end" data-field="tr-end" value="${esc(T.end)}"></div>
+      <div><span class="fl">Show by</span><div class="view-seg" role="group" aria-label="Show by">${by('day', 'Day')}${by('week', 'Week')}${by('period', 'Quarter')}</div></div>
+    </div>
+    <div class="tr-chips">${chip(allDates(), 'All dates')}${periods.map(p => chip(p, p.label)).join('')}<button type="button" class="text-link" data-action="school-calendar">${periods.length ? 'Edit School Calendar' : 'Set up quarters &amp; semesters'}</button></div>
+    <div class="tr-sum">${T.start > T.end ? 'The From date is after the To date.' : `${plural(recorded, 'day')} recorded · Incident report written on ${plural(incidents, 'day')}`}</div>
+  </div>`;
+  if(!recorded) return controls + `<div class="section-card"><div class="plot-none">No intervals marked in these dates.</div></div>`;
+  if(!cols.some(c => c.id === T.col)) T.col = cols[0].id;
+  return controls + cols.map(c => colCardHTML(c, range, qs)).join('') + patternsHTML(cols, range);
+}
+
+function colCardHTML(c, range, qs){
+  const s = IT.summarize(T.days, c.id, range);
+  const pts = IT.series(T.days, c.id, T.by, { ...range, periods: qs }).map(p => {
+    const q = T.by === 'period' ? qs.find(x => x.key === p.key) : null;
+    return { ...p, label: q ? q.label : T.by === 'week' ? `Week of ${shortDate(p.key)}` : shortDate(p.key), tick: q ? q.label : shortDate(p.key), x: q ? 0 : Date.parse(p.key + 'T12:00:00Z') };
+  });
+  const unit = { day: 'Day', week: 'Week', period: 'Quarter' }[T.by];
+  return `<div class="section-card"><div class="sc-head"><span class="sc-title">${esc(colName(c))}</span>${c.archived ? '<span class="sc-meta">Removed column</span>' : ''}</div>
+    ${!s.scored ? '<div class="plot-none">Nothing marked Y or N in these dates.</div>' : `
+    <div class="tr-stats"><div><div class="stat-val">${pctText(s.pct)}</div><div class="stat-lbl">of intervals marked Yes</div></div>
+      <div><div class="stat-val">${s.y} / ${s.scored}</div><div class="stat-lbl">Interval fraction</div></div>
+      <div><div class="stat-val">${s.days}</div><div class="stat-lbl">${s.days === 1 ? 'Day' : 'Days'} of data</div></div></div>
+    ${!pts.length ? '<div class="plot-none">These dates fall outside your quarters.</div>' : `
+    <div class="plot">${T.by === 'period' ? barChart(pts, colName(c)) : lineChart(pts, colName(c))}</div>
+    ${tableHTML(unit, pts)}`}`}
+  </div>`;
+}
+const tableHTML = (unit, rows) => `<details class="tr-table"><summary>Show as table</summary><table><thead><tr><th>${unit}</th><th>Yes / intervals</th><th>Percent</th></tr></thead><tbody>
+  ${rows.map(p => `<tr><td>${esc(p.label)}</td><td>${p.y} / ${p.scored}</td><td>${pctText(p.pct)}</td></tr>`).join('')}</tbody></table></details>`;
+
+function patternsHTML(cols, range){
+  const c = cols.find(x => x.id === T.col);
+  const times = IT.byTime(T.days, c.id, range).map(r => ({ ...r, label: IT.slotLabel(r.key), tick: r.key.endsWith(':00') ? IT.clock(r.key).replace(':00', '') : '' }));
+  const acts = IT.byActivity(T.days, c.id, range), top = Math.max(...acts.map(a => a.pct), 1);
+  return `<div class="section-card"><div class="sc-head"><span class="sc-title">Patterns through the day</span></div>
+    <div class="tr-ctl"><div><label class="fl" for="tr-col">Column</label><select class="fsel" id="tr-col" data-field="tr-col" style="min-width:220px">${cols.map(x => `<option value="${esc(x.id)}"${x.id === T.col ? ' selected' : ''}>${esc(colName(x))}</option>`).join('')}</select></div></div>
+    ${!times.length ? '<div class="plot-none">Nothing marked Y or N in these dates.</div>' : `
+    <div class="pat-title">By time of day</div>
+    <div class="plot">${barChart(times, colName(c) + ' by time of day', true)}</div>
+    ${tableHTML('Time', times)}
+    <div class="pat-title">By center / activity</div>
+    <div class="act-wrap"><table class="act-table"><thead><tr><th>Activity</th><th colspan="2">Percent of intervals marked Yes</th></tr></thead><tbody>
+      ${acts.map(a => `<tr><td class="act-name">${esc(a.name || 'No activity listed')}</td><td><div class="act-bar" style="width:${(a.pct / top * 100).toFixed(1)}%"></div></td><td class="act-num">${pctText(a.pct)} (${a.y} / ${a.scored})${a.scored < IT.MIN_PATTERN ? ' · few intervals' : ''}</td></tr>`).join('')}
+    </tbody></table></div>`}
+  </div>`;
+}
+
+// ── Charts (one series each, so the card's title names it) ──
+const plotWidth = () => Math.max(280, document.getElementById('pane-body').clientWidth - (isMobile() ? 54 : 82));
+const niceTop = max => [10, 20, 40, 60, 80, 100].find(t => max <= t) || 100;
+const tipText = p => `${p.label}\n${pctText(p.pct)} (${p.y} of ${p.scored} intervals${p.days > 1 ? `, ${p.days} days` : ''})`;
+function frame(W, H, M, top){
+  return [0, top / 2, top].map(v => {
+    const y = H - M.b - v / top * (H - M.t - M.b);
+    return `<line x1="${M.l}" x2="${W - M.r}" y1="${y}" y2="${y}" stroke="${v ? '#e8e5e1' : '#a8a29e'}" stroke-width="1"/><text x="${M.l - 8}" y="${y + 4}" text-anchor="end">${v}%</text>`;
+  }).join('');
+}
+const hitRect = (p, x, w, H, M) => `<rect class="hit" x="${x.toFixed(1)}" y="${M.t}" width="${w.toFixed(1)}" height="${H - M.t - M.b}" tabindex="0" role="img" aria-label="${esc(tipText(p))}" data-tip="${esc(tipText(p))}"/>`;
+
+function lineChart(pts, title){
+  const W = plotWidth(), H = 200, M = { l: 44, r: 48, t: 20, b: 28 }, top = niceTop(Math.max(...pts.map(p => p.pct)));
+  const last = pts[pts.length - 1], x0 = pts[0].x, span = last.x - x0, iw = W - M.l - M.r;
+  const X = p => span ? M.l + (p.x - x0) / span * iw : M.l + iw / 2, Y = p => H - M.b - p.pct / top * (H - M.t - M.b);
+  // Date labels where there's room; the last one always shows.
+  let at = -Infinity;
+  const ticks = pts.map(p => {
+    const x = X(p), keep = p === last || (x - at >= 72 && X(last) - x >= 60);
+    if(keep) at = x;
+    return keep ? `<text x="${x.toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(p.tick)}</text>` : '';
+  }).join('');
+  const marks = pts.map((p, i) => {
+    const a = i ? (X(pts[i - 1]) + X(p)) / 2 : X(p) - 14, b = i < pts.length - 1 ? (X(p) + X(pts[i + 1])) / 2 : X(p) + 14;
+    return `${hitRect(p, a, b - a, H, M)}<circle class="mkr" cx="${X(p).toFixed(1)}" cy="${Y(p).toFixed(1)}" r="${pts.length > 60 ? 2.5 : 4}" fill="#323B87" stroke="#fff" stroke-width="2" pointer-events="none"/>`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(title)}, percent of intervals over time">${frame(W, H, M, top)}${ticks}
+    <polyline points="${pts.map(p => `${X(p).toFixed(1)},${Y(p).toFixed(1)}`).join(' ')}" fill="none" stroke="#323B87" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${marks}<text class="lbl" x="${(X(last) + 9).toFixed(1)}" y="${(Y(last) + 4).toFixed(1)}">${pctText(last.pct)}</text></svg>`;
+}
+function barChart(pts, title, dense){
+  const W = plotWidth(), H = 200, M = { l: 44, r: 12, t: 22, b: 28 }, top = niceTop(Math.max(...pts.map(p => p.pct)));
+  const step = (W - M.l - M.r) / pts.length, bw = Math.min(dense ? 24 : 56, step - 2), base = H - M.b;
+  const bars = pts.map((p, i) => {
+    const cx = M.l + step * (i + .5), x = cx - bw / 2, h = p.pct / top * (H - M.t - M.b), r = Math.min(4, h, bw / 2);
+    const bar = h > 0 ? `<path class="barm" pointer-events="none" fill="#323B87" d="M${x.toFixed(1)},${base}v${(r - h).toFixed(1)}q0,${-r} ${r},${-r}h${(bw - 2 * r).toFixed(1)}q${r},0 ${r},${r}v${(h - r).toFixed(1)}z"/>` : '';
+    return `${hitRect(p, cx - step / 2, step, H, M)}${bar}
+      ${p.tick ? `<text x="${cx.toFixed(1)}" y="${H - 8}" text-anchor="middle">${esc(p.tick)}</text>` : ''}
+      ${dense ? '' : `<text class="lbl" x="${cx.toFixed(1)}" y="${(base - h - 7).toFixed(1)}" text-anchor="middle">${pctText(p.pct)}</text>`}`;
+  }).join('');
+  return `<svg viewBox="0 0 ${W} ${H}" role="group" aria-label="${esc(title)}, percent of intervals">${frame(W, H, M, top)}${bars}</svg>`;
+}
+function showTip(el){
+  const tip = document.getElementById('tip');
+  if(!el){ tip.hidden = true; return; }
+  tip.textContent = el.dataset.tip; tip.hidden = false;
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth;
+  tip.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  tip.style.top = Math.max(8, r.top - tip.offsetHeight - 2) + 'px';
+}
+document.addEventListener('pointerover', e => showTip(e.target.closest?.('[data-tip]')));
+document.addEventListener('focusin', e => showTip(e.target.closest?.('[data-tip]')));
+document.addEventListener('focusout', () => showTip(null));
+
+// ═══════════════════════════════════════════════════════════════
+// PRINT
+// ═══════════════════════════════════════════════════════════════
+function printSheet(blank){
+  const s = selectedStudent(), day = blank ? freshDay(A.date) : currentDay();
+  const cols = blank ? A.setup.columns.filter(c => !c.archived) : IT.columnsFor(A.setup.columns, day);
+  const slots = IT.daySlots(day), pages = Math.max(1, Math.ceil(slots.length / 16)), per = Math.ceil(slots.length / pages);
+  const defs = cols.filter(c => (c.definition || '').trim());
+  const date = blank ? '____________________' : new Date(A.date + 'T12:00:00').toLocaleDateString('en-US', { weekday: 'short', month: 'numeric', day: 'numeric', year: 'numeric' });
+  const box = (on, label) => `${!blank && on ? '☒' : '☐'} ${label}`;
+  const yn = (slot, c) => {
+    const v = blank ? '' : IT.cell(day.marks[slot], c.id);
+    if(v === 'NA') return '<div class="pna"><span class="sel">na</span></div>';
+    return `<div class="yn${v ? ' filled' : ''}"><span class="${v === 'Y' ? 'sel' : ''}">Y</span><span class="${v === 'N' ? 'sel' : ''}">N</span></div>`;
+  };
+  const frac = c => { const t = IT.tally(day, c.id); return blank ? '/' : `${t.y} / ${t.scored}${t.scored ? ` (${pctText(t.pct)})` : ''}`; };
+  const page = p => {
+    const rows = slots.slice(p * per, (p + 1) * per), last = p === pages - 1;
+    const notes = blank || p === 0; // a filled sheet has one set of notes; paper gets room on every page
+    const notesCell = `<td class="pnotes" rowspan="${rows.length + (last ? 1 : 0)}">Incident Report Written?\n${box(day.incident === true, 'Yes')}\n${box(day.incident === false, 'No')}\n\nOther Notes:\n${blank ? '' : esc(day.notes)}</td>`;
+    return `<section class="pp">
+      <div class="pp-head"><span>Student: ${esc(s.name)}</span><span>15 Minute Partial Interval Daily Behavior Tracking</span><span>Date: ${esc(date)}</span></div>
+      ${p === 0 ? `<div class="pp-inst">Document Yes or No if the behavior occurred at any point during the interval. No fields should be left blank.<br>Document NA if the student is not present (i.e. late arrival). Subtract the number of intervals for each NA documented, for each individual behavior.<br>At the end of the day, all fields should be filled.</div>` : ''}
+      <table><colgroup><col style="width:34mm"><col style="width:25mm"><col style="width:13mm">${cols.map(() => '<col>').join('')}${notes ? '<col style="width:30%">' : ''}</colgroup>
+        <thead><tr><th>Center/Activity</th><th>Time</th><th>N/A</th>${cols.map(c => `<th>${esc(colName(c))}</th>`).join('')}${notes ? '<th>Notes:</th>' : ''}</tr></thead>
+        <tbody>${rows.map((k, i) => `<tr><td>${esc(day.marks[k]?.a || '')}</td><td>${IT.slotLabel(k, day.interval)}</td><td class="pna"><span class="${!blank && day.marks[k]?.na ? 'sel' : ''}">na</span></td>${cols.map(c => `<td>${yn(k, c)}</td>`).join('')}${notes && i === 0 ? notesCell : ''}</tr>`).join('')}
+        ${last ? `<tr><td colspan="3">Interval Fraction for Data tracking</td>${cols.map(c => `<td class="pfrac">${frac(c)}</td>`).join('')}</tr>` : ''}</tbody></table>
+      ${defs.length ? `<div class="pp-defs">${defs.map(c => `<div><b>${esc(colName(c))}:</b> ${esc(c.definition)}</div>`).join('')}</div>` : ''}
+    </section>`;
+  };
+  document.getElementById('print-area').innerHTML = Array.from({ length: pages }, (_, p) => page(p)).join('');
+  window.print();
+}
+
+// ═══════════════════════════════════════════════════════════════
+// EVENTS (delegated — no dynamic values in inline handlers)
+// ═══════════════════════════════════════════════════════════════
+function selectStudent(sid){
+  if(sid === A.cur || !confirmLeave()) return;
+  A.cur = sid; F = null; T = blankTrends();
+  if(A.view === 'setup') A.view = 'sheet';
+  if(_pending.size && !_fails) runSaves();
+  renderRoster(); loadStudent();
+  document.getElementById('pane-body').scrollTop = 0;
+}
+function switchView(v){
+  if(v === A.view && !(v === 'trends' && T.error)) return;
+  if(A.view === 'setup' && !confirmLeave()) return;
+  F = null; A.view = v;
+  if(v === 'setup') F = setupForm();
+  if(v === 'trends') loadTrends(); else renderPane();
+  document.getElementById('pane-body').scrollTop = 0;
+}
+
+document.addEventListener('click', e => {
+  const menu = document.getElementById('account-menu');
+  if(menu.classList.contains('open') && !e.target.closest('.topbar-account')) menu.classList.remove('open');
+  if(R.dropdownOpen && !e.target.closest('.roster-campus')){
+    R.dropdownOpen = false;
+    document.querySelectorAll('.roster-campus.open').forEach(el => el.classList.remove('open'));
+  }
+  const t = e.target.closest('[data-action]');
+  if(!t || t.disabled) return;
+  switch(t.dataset.action){
+    case 'account-menu': menu.classList.toggle('open'); break;
+    case 'sign-out': signOut(); break;
+    case 'school-calendar': menu.classList.remove('open'); openSchoolCalendar(); break;
+    case 'select-student': {
+      // Checked first: selecting re-renders the list, detaching this button.
+      const inDrawer = !!t.closest('#mob-drawer');
+      selectStudent(t.dataset.sid);
+      if(inDrawer) closeDrawer();
+      break;
+    }
+    case 'toggle-sidebar': setSidebarCollapsed(!document.getElementById('sidebar').classList.contains('collapsed')); break;
+    case 'expand-search': setSidebarCollapsed(false); document.getElementById('search-input').focus(); break;
+    case 'clear-search': clearTimeout(_searchTimer); R.search = ''; renderRoster(); document.getElementById(t.dataset.target)?.focus(); break;
+    case 'open-drawer': openDrawer(); break;
+    case 'close-drawer': closeDrawer(); break;
+    case 'toggle-teacher-dropdown':
+      R.dropdownOpen = !R.dropdownOpen;
+      t.closest('.roster-campus').classList.toggle('open', R.dropdownOpen);
+      t.setAttribute('aria-expanded', String(R.dropdownOpen));
+      break;
+    case 'set-teacher': R.teacher = t.dataset.teacher || null; R.dropdownOpen = false; renderRoster(); break;
+    case 'isolate-teacher': R.teacher = R.teacher === t.dataset.teacher ? null : t.dataset.teacher; renderRoster(); break;
+    case 'reload': loadStudent(); break;
+    case 'view': switchView(t.dataset.view); break;
+    // Sheet
+    case 'mark': setMark(t.dataset.slot, t.dataset.col, t.dataset.val); break;
+    case 'row-na': toggleRowNA(t.dataset.slot); break;
+    case 'all-na': toggleAllNA(); break;
+    case 'incident': { const v = t.dataset.val === 'true'; edit({ f: { incident: currentDay().incident === v ? null : v } }); renderPane(); break; }
+    case 'step-day': stepDay(+t.dataset.dir); break;
+    case 'today': setDate(localDateStr()); break;
+    case 'save-now': if(_pending.size) runSaves(); break;
+    case 'print': printSheet(false); break;
+    case 'print-blank': printSheet(true); break;
+    // Setup
+    case 'col-add': {
+      const id = uid();
+      F.columns.push({ id, name: '', definition: '', yes: 'concern' });
+      touchSetup(); renderPane(); document.getElementById('cn-' + id).focus();
+      break;
+    }
+    case 'col-remove':
+      // A column that has been saved may have data, so it's kept and can be restored.
+      if(A.setup?.columns.some(c => c.id === t.dataset.id)) F.columns.find(c => c.id === t.dataset.id).archived = true;
+      else F.columns = F.columns.filter(c => c.id !== t.dataset.id);
+      touchSetup(); renderPane(); break;
+    case 'col-restore': delete F.columns.find(c => c.id === t.dataset.id).archived; touchSetup(); renderPane(); break;
+    case 'from-schedule':
+      F.activities = { ...scheduleActivities(), ...Object.fromEntries(Object.entries(F.activities).filter(([, v]) => v.trim())) };
+      touchSetup(); renderPane(); break;
+    case 'setup-cancel': switchView('sheet'); break;
+    case 'setup-save': saveSetup(); break;
+    // Trends
+    case 'tr-range': T.start = t.dataset.start; T.end = t.dataset.end; renderPane(); break;
+    case 'tr-by': T.by = t.dataset.by; renderPane(); break;
+  }
+});
+
+document.addEventListener('input', e => {
+  const f = e.target.dataset?.field, v = e.target.value;
+  switch(f){
+    case 'search': setRosterSearch(v); break;
+    case 'act': edit({ cells: { [e.target.dataset.slot]: { a: v } } }); break;
+    case 'notes': edit({ f: { notes: v } }); break;
+    case 'col-name': F.columns.find(c => c.id === e.target.dataset.id).name = v; touchSetup(); break;
+    case 'col-def': F.columns.find(c => c.id === e.target.dataset.id).definition = v; touchSetup(); break;
+    case 'set-act': F.activities[e.target.dataset.slot] = v; touchSetup(); break;
+  }
+});
+document.addEventListener('change', e => {
+  const f = e.target.dataset?.field, v = e.target.value;
+  switch(f){
+    case 'date': setDate(v); break;
+    case 'col-yes': F.columns.find(c => c.id === e.target.dataset.id).yes = v; touchSetup(); break;
+    case 'set-start': case 'set-end': F[f === 'set-start' ? 'start' : 'end'] = v; touchSetup(); renderPane(); break;
+    case 'tr-start': case 'tr-end': if(v){ T[f === 'tr-start' ? 'start' : 'end'] = v; renderPane(); } break;
+    case 'tr-col': T.col = v; renderPane(); break;
+  }
+});
+document.addEventListener('keydown', e => {
+  sheetKeydown(e);
+  if(e.key === 'Escape'){
+    closeDrawer();
+    if(R.dropdownOpen){ R.dropdownOpen = false; document.querySelectorAll('.roster-campus.open').forEach(el => el.classList.remove('open')); }
+  }
+});
+
+// Crossing the phone breakpoint swaps sidebar ↔ drawer; charts are drawn to
+// the pane's width, so they're redrawn after any resize.
+let _wasMobile = isMobile(), _rosterReady = false, _resizeTimer = null;
+window.addEventListener('resize', () => {
+  clearTimeout(_resizeTimer);
+  _resizeTimer = setTimeout(() => { if(A.view === 'trends' && A.cur && T.loadedFor === A.cur) renderPane(); }, 150);
+  const m = isMobile();
+  if(m === _wasMobile) return;
+  _wasMobile = m;
+  if(!m) closeDrawer();
+  R.dropdownOpen = false;
+  if(_rosterReady) renderRoster();
+});
+
+// ═══════════════════════════════════════════════════════════════
+// BOOTSTRAP — the session is shared with the other tools via this site's
+// localStorage; signed-out visitors go to the toolbox to sign in.
+// ═══════════════════════════════════════════════════════════════
+async function init(){
+  document.getElementById('avatar-btn').textContent = acctInitials(currentUser.email);
+  document.getElementById('account-name').textContent = currentUser.email;
+  try { await loadReference(); }
+  catch(e) {
+    document.getElementById('pane-body').innerHTML = `<div class="pane-empty"><div class="pane-empty-title">Couldn't load your students</div>Check your connection and reload.</div>`;
+    return;
+  }
+  _rosterReady = true;
+  restoreFromDevice();
+  loadSchoolCalendar().then(() => { if(A.view === 'trends') renderPane(); });
+  renderRoster();
+  renderPane();
+}
+restoreSidebar();
+
+sb.auth.onAuthStateChange((event, session) => {
+  if(!session){ if(F) F.dirty = false; location.replace('toolbox.html'); return; }
+  if(currentUser?.id === session.user.id) return;
+  currentUser = session.user;
+  // Deferred: Supabase advises against awaiting its own calls inside this callback.
+  setTimeout(init, 0);
+});
+</script>
+</body>
+</html>

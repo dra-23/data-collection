@@ -1446,7 +1446,7 @@ document.addEventListener('click', e => {
   if(!t) return;
   switch(t.dataset.action){
     case 'account-menu': menu.classList.toggle('open'); break;
-    case 'sign-out': sb.auth.signOut(); break;
+    case 'sign-out': if(ToolSession.confirmSignOut()) sb.auth.signOut(); break;
     case 'select-student': {
       // Checked first: selecting re-renders the list, detaching this button.
       const inDrawer = !!t.closest('#mob-drawer');
