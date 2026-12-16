@@ -218,7 +218,6 @@ button { font-family: var(--sans); }
    with the text inside its boxes. */
 .trk-table th:nth-child(n+3), .trk-table .c-na, .trk-table .seg-cell, .trk-table [data-foot] { text-align: center; }
 .trk-table th:nth-child(2) { padding-left: 17.5px; }
-.trk-foot .frac-sub { display: block; margin-top: 2px; }
 .trk-time { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
 .trk-table tr.now td { background: var(--accent-dim); }
 .trk-now { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 4px; background: var(--accent); color: var(--text); font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
@@ -237,9 +236,17 @@ button { font-family: var(--sans); }
 .mk.on.success { background: #e6f4ea; border-color: #9fceae; color: #166534; }
 .mk.on.na { background: var(--surface3); border-color: #bdb7af; color: var(--text-2); }
 .trk-table tr.row-na .seg-cell .mk, .trk-table tr.row-na .trk-act { opacity: .35; }
-.trk-foot td { background: var(--surface2); font-weight: 700; padding-top: 12px; padding-bottom: 12px; border-bottom: none; }
-.frac { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
-.frac-sub { font-size: 12px; font-weight: 500; color: var(--text-3); }
+.trk-foot td { background: var(--surface2); padding-top: 14px; padding-bottom: 14px; border-top: 1px solid var(--border-mid); border-bottom: none; vertical-align: top; }
+.foot-title { font-size: 15px; font-weight: 700; }
+.foot-note { margin-top: 3px; font-size: 13px; line-height: 1.45; color: var(--text-3); }
+.ft { display: inline-flex; flex-direction: column; align-items: center; gap: 5px; width: 96px; }
+.frac { font-size: 20px; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.frac-bar { width: 100%; height: 6px; border-radius: 99px; background: #e2deda; overflow: hidden; }
+.frac-bar i { display: block; height: 100%; border-radius: 99px; background: #d9706f; }
+.frac-bar i.success { background: #4fa372; }
+.frac-pct { font-size: 14px; font-weight: 600; color: var(--text-2); }
+.frac-blank { font-size: 12px; color: var(--text-3); }
+.ft.none .frac { color: var(--text-3); font-weight: 500; }
 .trk-arch { font-size: 11px; font-weight: 600; color: var(--text-3); display: block; }
 .trk-hint { padding: 10px 20px; font-size: 13px; color: var(--text-3); border-top: 1px solid var(--border); }
 .side-body { padding: 16px 20px; display: flex; flex-direction: column; gap: 14px; }
@@ -372,7 +379,10 @@ button { font-family: var(--sans); }
   .col-lbl { display: inline; font-size: 14px; color: var(--text-2); }
   .mk { min-width: 48px; height: 40px; }
   .trk-act { border-color: var(--border); font-size: 16px; }
-  .trk-foot .frac-sub { display: inline; }
+  .trk-foot { row-gap: 14px !important; }
+  .trk-table tfoot td { align-items: center !important; }
+  .trk-table tfoot td:first-child { display: block; }
+  .ft { align-items: flex-end; width: 120px; }
   .trk-keys { display: none; }
   .act-num { width: 120px; white-space: normal; }
 }
@@ -1005,10 +1015,17 @@ function rowHTML(day, slot, cols, now){
     ${cols.map(c => `<td class="seg-cell" data-cell="${esc(c.id)}">${segHTML(day, slot, c)}</td>`).join('')}
   </tr>`;
 }
+// Totals: the label cell explains the fraction and carries the N/A count,
+// which is the same for every column.
+function footLabelHTML(day){
+  const na = IT.daySlots(day).filter(k => day.marks[k]?.na).length;
+  return `<div class="foot-title">Interval fraction</div><div class="foot-note">Yes out of intervals marked Y or N${na ? `<br>${plural(na, 'interval')} N/A` : ''}</div>`;
+}
 function footCellHTML(day, c){
   const t = IT.tally(day, c.id);
-  const sub = [t.scored ? pctText(t.pct) : '', t.na ? `${t.na} N/A` : '', t.blank ? `${t.blank} blank` : ''].filter(Boolean).join(' · ');
-  return `<span class="col-lbl">${esc(colName(c))}</span><span><span class="frac">${t.y} / ${t.scored}</span> <span class="frac-sub">${sub}</span></span>`;
+  return `<span class="col-lbl">${esc(colName(c))}</span>` + (t.scored
+    ? `<span class="ft"><span class="frac">${t.y} / ${t.scored}</span><span class="frac-bar" aria-hidden="true"><i class="${c.yes === 'success' ? 'success' : ''}" style="width:${t.pct.toFixed(1)}%"></i></span><span class="frac-pct">${pctText(t.pct)} Yes</span>${t.blank ? `<span class="frac-blank">${t.blank} blank</span>` : ''}</span>`
+    : '<span class="ft none"><span class="frac">–</span><span class="frac-blank">No marks yet</span></span>');
 }
 function activityOptions(){
   const names = new Set([...A.subjects.map(s => s.name), ...Object.values(A.setup?.activities || {})].filter(Boolean));
@@ -1042,9 +1059,9 @@ function sheetHTML(){
           <colgroup><col class="w-time"><col><col class="w-na">${cols.map(() => '<col class="w-col">').join('')}</colgroup>
           <thead><tr><th scope="col">Time</th><th scope="col">Center / Activity</th><th scope="col">N/A</th>${cols.map(c => `<th scope="col">${esc(colName(c))}${c.archived ? '<span class="trk-arch">Removed column</span>' : ''}</th>`).join('')}</tr></thead>
           <tbody id="trk-rows">${slots.map(k => rowHTML(day, k, cols, now)).join('')}</tbody>
-          <tfoot><tr class="trk-foot"><td colspan="3">Interval fraction</td>${cols.map(c => `<td data-foot="${esc(c.id)}">${footCellHTML(day, c)}</td>`).join('')}</tr></tfoot>
+          <tfoot><tr class="trk-foot"><td colspan="3" id="foot-label">${footLabelHTML(day)}</td>${cols.map(c => `<td data-foot="${esc(c.id)}">${footCellHTML(day, c)}</td>`).join('')}</tr></tfoot>
         </table></div>
-        <div class="trk-hint">Mark Y if it happened at any point in the interval. The fraction is Y over the intervals marked Y or N, so N/A and blank cells don't count either way.<span class="trk-keys"> Entering a paper sheet? Click a Y, then use the Y and N keys; arrow keys move around and can skip a cell.</span></div>
+        <div class="trk-hint">Mark Y if it happened at any point in the interval. N/A and blank cells don't count either way.<span class="trk-keys"> Entering a paper sheet? Click a Y, then use the Y and N keys; arrow keys move around and can skip a cell.</span></div>
         ${activityOptions()}
       </div>
       <div class="trk-side">
@@ -1070,6 +1087,7 @@ function patchRow(slot){
   const at = tr.contains(f) ? [...tr.querySelectorAll('button, input')].indexOf(f) : -1;
   tr.replaceWith(next);
   if(at >= 0) next.querySelectorAll('button, input')[at]?.focus({ preventScroll: true });
+  document.getElementById('foot-label').innerHTML = footLabelHTML(day);
   cols.forEach(c => { const td = document.querySelector(`[data-foot="${CSS.escape(c.id)}"]`); if(td) td.innerHTML = footCellHTML(day, c); });
 }
 function setMark(slot, col, val){
