@@ -225,10 +225,11 @@ button { font-family: var(--sans); }
 .mk:hover { border-color: var(--brand); color: var(--brand); }
 .mk:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .mk.na { min-width: 40px; font-size: 12px; font-weight: 500; color: var(--text-3); }
-.mk.on { background: var(--brand); border-color: var(--brand); color: #fff; }
-.mk.on.concern { background: var(--danger); border-color: var(--danger); }
-.mk.on.success { background: #15803d; border-color: #15803d; }
-.mk.on.na { background: var(--text-3); border-color: var(--text-3); color: #fff; }
+/* Soft tints: a full sheet is mostly marked, so solid colors overwhelm. */
+.mk.on { background: #e9ebf5; border-color: #a9b0d6; color: var(--brand); font-weight: 700; }
+.mk.on.concern { background: #fdeaea; border-color: #eba9a9; color: #b42323; }
+.mk.on.success { background: #e6f4ea; border-color: #9fceae; color: #166534; }
+.mk.on.na { background: var(--surface3); border-color: #bdb7af; color: var(--text-2); }
 .trk-table tr.row-na .seg-cell .mk, .trk-table tr.row-na .trk-act { opacity: .35; }
 .trk-foot td { background: var(--surface2); font-weight: 700; padding-top: 12px; padding-bottom: 12px; border-bottom: none; }
 .frac { font-size: 18px; font-weight: 700; font-variant-numeric: tabular-nums; }
